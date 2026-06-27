@@ -43,7 +43,7 @@ In a second terminal (requires Redis on `localhost:6379`):
 
 ```bash
 cd backend
-ECOSA_TOKEN=<token> OPENAI_API_KEY=<key> python worker.py
+OPENAI_API_KEY=<key> python worker.py
 ```
 
 Frontend dev server:
@@ -58,7 +58,7 @@ npm run dev                   # http://localhost:5173
 
 ```bash
 cp backend/.env.example backend/.env
-# Set OPENAI_API_KEY (and ECOSA_TOKEN if testing ecosa-ai target)
+# Set OPENAI_API_KEY and any target auth tokens referenced by your HTTP target configs
 
 # Optional: root .env for host port mapping (443 is often taken by other local services)
 cat > .env <<'EOF'
@@ -98,10 +98,10 @@ curl -s localhost/api/health
 # Upload eval set
 curl -s -b cookies.txt -c cookies.txt -F name=smoke -F file=@backend/scripts/sample_eval.csv localhost/api/eval-sets
 
-# Create target (ecosa-ai /chat)
+# Create target (example chat API)
 curl -s -b cookies.txt -c cookies.txt -X POST localhost/api/targets \
   -H 'content-type: application/json' \
-  -d @backend/scripts/ecosa_target.json
+  -d @backend/scripts/sample_target.json
 
 # Create run
 curl -s -b cookies.txt -c cookies.txt -X POST localhost/api/runs \
@@ -160,7 +160,7 @@ xlsx or csv with these columns (only `question` is required):
 | `question` | yes | The user message sent to the target |
 | `golden_answer` | no | Expected answer for judge comparison |
 | `dimensions` | no | Override default judge dimensions (comma-separated) |
-| `region` | no | Passed as `region` field in ecosa-ai requests |
+| `region` | no | Optional metadata passed into the target request template |
 | `domain` / `tags` | no | Stored as metadata |
 
 ## Environment Variables
@@ -169,8 +169,8 @@ xlsx or csv with these columns (only `question` is required):
 |---|---|---|
 | `OPENAI_API_KEY` | yes (judge) | Key for OpenAI-compatible judge/analysis models |
 | `ANTHROPIC_API_KEY` | if using Anthropic judge | |
-| `ECOSA_TOKEN` | if testing ecosa-ai | Bearer token for `POST /api/v1/chat` |
-| `ECOSA_GIT_ACCESS_TOKEN` | if cloning private repos | GitLab/GitHub PAT |
+| `GIT_ACCESS_TOKEN` | if cloning private repos | GitLab/GitHub PAT for white-box repo clone |
+| `TARGET_BEARER_TOKEN` | if target uses bearer auth | Example env var name for a target token; configure per target in the UI |
 | `ADMIN_USERNAME` | public deployments | Bootstrap first admin when no users exist |
 | `ADMIN_PASSWORD` | public deployments | Bootstrap admin password (only used on first startup) |
 | `APP_SESSION_SECRET` | public deployments | Secret for signing session cookies |

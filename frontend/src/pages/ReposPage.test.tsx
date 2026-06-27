@@ -49,7 +49,7 @@ describe("ReposPage", () => {
     const user = userEvent.setup();
     render(<ReposPage />);
 
-    await user.type(screen.getByLabelText(/^name$/i), "ecosa-repo");
+    await user.type(screen.getByLabelText(/^name$/i), "my-app-repo");
     await user.type(screen.getByLabelText(/git url/i), "https://github.com/org/repo.git");
 
     const branchInput = screen.getByLabelText(/branch/i);
@@ -73,9 +73,9 @@ describe("ReposPage", () => {
     const user = userEvent.setup();
     render(<ReposPage />);
 
-    await user.type(screen.getByLabelText(/^name$/i), "ecosa-local");
+    await user.type(screen.getByLabelText(/^name$/i), "my-app-local");
     await user.selectOptions(screen.getByLabelText(/^source type$/i), "local");
-    await user.type(screen.getByLabelText(/project path/i), "/Users/me/Projects/ecosa-ai");
+    await user.type(screen.getByLabelText(/project path/i), "/Users/me/Projects/my-app");
 
     await user.click(screen.getByRole("button", { name: /add repo/i }));
 
@@ -83,7 +83,7 @@ describe("ReposPage", () => {
       expect(api.createRepo).toHaveBeenCalledWith(
         expect.objectContaining({
           source_type: "local",
-          local_path: "/Users/me/Projects/ecosa-ai",
+          local_path: "/Users/me/Projects/my-app",
           log_source: expect.objectContaining({ type: "none" }),
         })
       );
@@ -108,7 +108,7 @@ describe("ReposPage", () => {
   it("renders a Local marker for local-source repos", async () => {
     vi.spyOn(api, "listRepos").mockResolvedValue([
       { ...terminalRepo, id: 7, name: "local-proj", source_type: "local",
-        git_url: "/Users/me/Projects/ecosa-ai", branch: null, log_source: { type: "none" } },
+        git_url: "/Users/me/Projects/my-app", branch: null, log_source: { type: "none" } },
     ]);
 
     render(<ReposPage />);

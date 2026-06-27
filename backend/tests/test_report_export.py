@@ -2,7 +2,7 @@ from app.schemas import RunReport, CaseResult, JudgeResult, DimensionScore
 from app.report.export import to_json, to_markdown, to_html
 
 REPORT = RunReport(
-    run_id=1, target_name="ecosa", judge_provider_model="openai/gpt-4o",
+    run_id=1, target_name="my-app", judge_provider_model="openai/gpt-4o",
     judge_prompt_version="v1", total=2,
     summary={"pass_rate": 0.5, "passed": 1, "judged": 2, "errors": 0,
              "dimension_avg": {"relevance": 4.0}, "latency_p95_ms": 120},

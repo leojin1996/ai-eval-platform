@@ -39,7 +39,7 @@ services:
       - ${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:ro
       # Target runs on the host; mount its log dir read-only for grep_log.
       # Override via project-root .env: TARGET_LOGS_HOST_PATH=/path/to/logs
-      - ${TARGET_LOGS_HOST_PATH:-/Users/apple/Documents/Projects/ecosa-ai/logs}:/data/target-logs:ro
+      - ${TARGET_LOGS_HOST_PATH:-/Users/you/Projects/my-app/logs}:/data/target-logs:ro
     depends_on: [redis]
     restart: unless-stopped
 

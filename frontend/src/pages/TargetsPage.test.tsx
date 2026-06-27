@@ -5,8 +5,8 @@ import { api } from "../api";
 import { TargetsPage } from "./TargetsPage";
 
 const mockTargets = [
-  { id: 1, name: "ecosa-prod", base_url: "https://api.ecosa.com", endpoint_path: "/api/v1/chat", auth_type: "bearer", auth_source: "env", token_env: "ECOSA_TOKEN", token_masked: null },
-  { id: 2, name: "ecosa-staging", base_url: "https://staging.ecosa.com", endpoint_path: "/api/v1/chat", auth_type: "bearer", auth_source: "direct", token_env: null, token_masked: "eyJhbG...7d8a" },
+  { id: 1, name: "my-app-prod", base_url: "https://api.example.com", endpoint_path: "/api/v1/chat", auth_type: "bearer", auth_source: "env", token_env: "TARGET_BEARER_TOKEN", token_masked: null },
+  { id: 2, name: "my-app-staging", base_url: "https://staging.example.com", endpoint_path: "/api/v1/chat", auth_type: "bearer", auth_source: "direct", token_env: null, token_masked: "eyJhbG...7d8a" },
 ];
 
 beforeEach(() => {
@@ -20,7 +20,7 @@ beforeEach(() => {
 it("submits createTarget with a direct bearer token", async () => {
   const { container } = render(<TargetsPage />);
 
-  const nameInput = container.querySelector('input[placeholder="e.g. ecosa-prod"]') as HTMLInputElement;
+  const nameInput = container.querySelector('input[placeholder="e.g. my-app-prod"]') as HTMLInputElement;
   const urlInput = container.querySelector('input[placeholder="https://api.example.com"]') as HTMLInputElement;
   const authMode = screen.getByLabelText("Auth mode") as HTMLSelectElement;
 
@@ -43,10 +43,10 @@ it("renders configured targets from listTargets (name + url)", async () => {
   expect(screen.getByText("Endpoint Configuration")).toBeInTheDocument();
   expect(screen.getByText("Create target")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /save target/i })).toBeInTheDocument();
-  expect(await screen.findByText("ecosa-prod")).toBeInTheDocument();
-  expect(await screen.findByText("ecosa-staging")).toBeInTheDocument();
-  expect(await screen.findByText(/https:\/\/api\.ecosa\.com/)).toBeInTheDocument();
-  expect(screen.getByText("ECOSA_TOKEN")).toBeInTheDocument();
+  expect(await screen.findByText("my-app-prod")).toBeInTheDocument();
+  expect(await screen.findByText("my-app-staging")).toBeInTheDocument();
+  expect(await screen.findByText(/https:\/\/api\.example\.com/)).toBeInTheDocument();
+  expect(screen.getByText("TARGET_BEARER_TOKEN")).toBeInTheDocument();
   expect(screen.getByText("eyJhbG...7d8a")).toBeInTheDocument();
   expect(screen.queryByText("PROD_API_TOKEN")).not.toBeInTheDocument();
 });
@@ -54,7 +54,7 @@ it("renders configured targets from listTargets (name + url)", async () => {
 it("refreshes the list after a successful create (listTargets called twice)", async () => {
   const { container } = render(<TargetsPage />);
 
-  const nameInput = container.querySelector('input[placeholder="e.g. ecosa-prod"]') as HTMLInputElement;
+  const nameInput = container.querySelector('input[placeholder="e.g. my-app-prod"]') as HTMLInputElement;
   const urlInput = container.querySelector('input[placeholder="https://api.example.com"]') as HTMLInputElement;
 
   await userEvent.type(nameInput, "new-target");
@@ -72,16 +72,16 @@ it("edits a target and submits a replacement direct token", async () => {
   const editButtons = await screen.findAllByRole("button", { name: /edit target/i });
   await userEvent.click(editButtons[0]);
 
-  expect(screen.getByText(/editing ecosa-prod/i)).toBeInTheDocument();
+  expect(screen.getByText(/editing my-app-prod/i)).toBeInTheDocument();
   await userEvent.clear(screen.getByLabelText("Name"));
-  await userEvent.type(screen.getByLabelText("Name"), "ecosa-prod-updated");
+  await userEvent.type(screen.getByLabelText("Name"), "my-app-prod-updated");
   await userEvent.selectOptions(screen.getByLabelText("Auth mode"), "direct");
   await userEvent.type(screen.getByLabelText("Bearer token"), "NEW_DIRECT_TOKEN");
   await userEvent.click(screen.getByRole("button", { name: /update target/i }));
 
   const arg = (api.updateTarget as any).mock.calls[0][1];
   expect(api.updateTarget).toHaveBeenCalledWith(1, expect.any(Object));
-  expect(arg.name).toBe("ecosa-prod-updated");
+  expect(arg.name).toBe("my-app-prod-updated");
   expect(arg.auth.token).toBe("NEW_DIRECT_TOKEN");
   expect(arg.auth.token_env).toBeNull();
 });
@@ -91,7 +91,7 @@ it("deletes a target after confirmation", async () => {
   const deleteButtons = await screen.findAllByRole("button", { name: /delete target/i });
   await userEvent.click(deleteButtons[0]);
 
-  expect(window.confirm).toHaveBeenCalledWith('Are you sure you want to delete target "ecosa-prod"?');
+  expect(window.confirm).toHaveBeenCalledWith('Are you sure you want to delete target "my-app-prod"?');
   expect(api.deleteTarget).toHaveBeenCalledWith(1);
   expect(api.listTargets).toHaveBeenCalledTimes(2);
 });

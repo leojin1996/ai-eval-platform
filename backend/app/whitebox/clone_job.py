@@ -21,7 +21,7 @@ def clone_repo_job(repo_id: int, *, session_factory=None, clone_fn=clone_repo,
                 out = register_local_fn(repo.git_url)
             else:
                 out = clone_fn(repo.git_url, repo.ref or "main", get_settings().repos_cache_dir,
-                               token_env="ECOSA_GIT_ACCESS_TOKEN")
+                               token_env="GIT_ACCESS_TOKEN")
             repo.local_path = out["local_path"]; repo.commit_sha = out["commit_sha"]
             repo.clone_status = "ready"; repo.clone_error = None
         except Exception as e:

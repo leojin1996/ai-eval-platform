@@ -5,7 +5,7 @@ function mockFetch(body: unknown, ok = true) {
 }
 it("createRepo POSTs body to /api/repos", async () => {
   const f = mockFetch({ id: 1, clone_status: "pending" }); vi.stubGlobal("fetch", f);
-  const out = await api.createRepo({ name: "ecosa", git_url: "file:///x", branch: "main", log_source: { type: "none" } });
+  const out = await api.createRepo({ name: "my-app", git_url: "file:///x", branch: "main", log_source: { type: "none" } });
   expect(out.clone_status).toBe("pending");
   const [url, init] = f.mock.calls[0]; expect(url).toBe("/api/repos"); expect(init.method).toBe("POST");
 });

@@ -1,6 +1,6 @@
 // AI Eval Platform — shared deploy logic.
-// Loaded by per-environment entry files (e.g. Jenkinsfile-test-AU.groovy)
-// after they set ECOSA_SSH_CONFIG / ECOSA_ENV_NAME / ECOSA_DEPLOY_PATH /
+// Loaded by per-environment entry files (e.g. Jenkinsfile-test.example.groovy)
+// after they set DEPLOY_SSH_CONFIG / DEPLOY_ENV_NAME / DEPLOY_PATH /
 // SITE_ADDRESS / HTTP_PORT / WEB_BIND_IP / LOCAL_PROJECTS_HOST_PATH /
 // TARGET_LOGS_HOST_PATH / BACKEND_ENV_CRED.
 //
@@ -14,7 +14,7 @@ import org.jenkinsci.plugins.pipeline.modeldefinition.Utils
 def isRollback = env.ROLLBACK_BUILD_NUMBER?.trim()
 
 def stageAndExecOnServers(boolean rollback, String rollbackCommit) {
-    for (def server in env.ECOSA_SSH_CONFIG.split(',')) {
+    for (def server in env.DEPLOY_SSH_CONFIG.split(',')) {
         echo "${rollback ? '正在Rollback' : '正在Deploy'}到服务器: ${server}"
         withCredentials([file(credentialsId: env.BACKEND_ENV_CRED, variable: 'BACKEND_ENV_FILE')]) {
             // Stage the secret into the workspace so sshPublisher can upload it
@@ -39,7 +39,7 @@ def stageAndExecOnServers(boolean rollback, String rollbackCommit) {
                             export LOCAL_PROJECTS_HOST_PATH='${env.LOCAL_PROJECTS_HOST_PATH}'
                             export TARGET_LOGS_HOST_PATH='${env.TARGET_LOGS_HOST_PATH}'
 
-                            cd ${env.ECOSA_DEPLOY_PATH}
+                            cd ${env.DEPLOY_PATH}
                             echo "当前目录: \$(pwd)"
 
                             ${updateCmd}
@@ -106,8 +106,8 @@ timestamps {
                     cd $BACKUP_DIR
                     ls -t | tail -n +$((RETENTION_COUNT + 1)) | xargs -I {} rm -rf {}
                 '''
-                // TODO: Slack notification (reuse ecosa-ai/deploy/jenkins/slack_utils.groovy when ready).
-                echo "Slack notification skipped (not configured for ${env.ECOSA_ENV_NAME})."
+                // TODO: Slack notification (configure your own slack_utils.groovy when ready).
+                echo "Slack notification skipped (not configured for ${env.DEPLOY_ENV_NAME})."
             } else {
                 echo "Rollback Success! ROLLBACK_BUILD_NUMBER=${isRollback}"
             }

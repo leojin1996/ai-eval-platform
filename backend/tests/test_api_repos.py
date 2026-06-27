@@ -13,7 +13,7 @@ def client(db_session, monkeypatch):
     c = TestClient(app); c.enq = enq; return c
 
 def test_create_repo_enqueues_clone(client, db_session):
-    r = client.post("/api/repos", json={"name": "ecosa", "git_url": "file:///x", "branch": "main",
+    r = client.post("/api/repos", json={"name": "my-app", "git_url": "file:///x", "branch": "main",
                                         "log_source": {"type": "local_dir", "path": "/logs"}})
     assert r.status_code == 200
     rid = r.json()["id"]
@@ -25,16 +25,16 @@ def test_create_repo_enqueues_clone(client, db_session):
 
 
 def test_create_local_repo_stores_path_and_enqueues(client, db_session):
-    r = client.post("/api/repos", json={"name": "ecosa-local", "source_type": "local",
-                                        "local_path": "/data/local-projects/ecosa-ai"})
+    r = client.post("/api/repos", json={"name": "my-app-local", "source_type": "local",
+                                        "local_path": "/data/local-projects/my-app"})
     assert r.status_code == 200
     body = r.json()
     rid = body["id"]
     assert client.enq == [rid]
     assert body["source_type"] == "local"
-    assert body["git_url"] == "/data/local-projects/ecosa-ai"
+    assert body["git_url"] == "/data/local-projects/my-app"
     row = db_session.get(RepoRow, rid)
-    assert row.source_type == "local" and row.git_url == "/data/local-projects/ecosa-ai"
+    assert row.source_type == "local" and row.git_url == "/data/local-projects/my-app"
     assert row.ref is None and row.clone_status == "pending"
 
 
@@ -49,7 +49,7 @@ def test_create_git_repo_requires_url(client):
 
 
 def test_delete_repo(client, db_session):
-    r = client.post("/api/repos", json={"name": "ecosa", "git_url": "file:///x", "branch": "main",
+    r = client.post("/api/repos", json={"name": "my-app", "git_url": "file:///x", "branch": "main",
                                         "log_source": {"type": "none"}})
     rid = r.json()["id"]
     assert client.delete(f"/api/repos/{rid}").status_code == 200
@@ -62,7 +62,7 @@ def test_delete_repo_not_found(client):
 
 def test_delete_repo_blocked_when_used_by_run(client, db_session):
     from app.db.models import Run
-    r = client.post("/api/repos", json={"name": "ecosa", "git_url": "file:///x", "branch": "main",
+    r = client.post("/api/repos", json={"name": "my-app", "git_url": "file:///x", "branch": "main",
                                         "log_source": {"type": "none"}})
     rid = r.json()["id"]
     db_session.add(Run(repo_id=rid))

@@ -12,7 +12,7 @@ vi.mock("react-router-dom", async (orig) => ({ ...(await orig() as object), useN
 beforeEach(() => {
   navigate.mockReset();
   vi.spyOn(api, "listEvalSets").mockResolvedValue([{ id: 1, name: "set-a", case_count: 3 }]);
-  vi.spyOn(api, "listTargets").mockResolvedValue([{ id: 2, name: "ecosa", base_url: "x", endpoint_path: "/c" }]);
+  vi.spyOn(api, "listTargets").mockResolvedValue([{ id: 2, name: "my-app", base_url: "x", endpoint_path: "/c" }]);
   vi.spyOn(api, "listRepos").mockResolvedValue([]);
   vi.spyOn(api, "listModels").mockResolvedValue({
     default_judge_model: "gpt-5.4-mini",

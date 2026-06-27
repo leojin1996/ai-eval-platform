@@ -20,7 +20,7 @@ def client(db_session, monkeypatch):
 def _seed_set_and_target(session):
     es = EvalSet(name="s"); session.add(es); session.flush()
     session.add(EvalCaseRow(eval_set_id=es.id, external_id="1", turns=[{"role": "user", "content": "hi"}]))
-    tc = TargetConfigRow(name="ecosa", base_url="https://x.test", endpoint_path="/chat", method="POST",
+    tc = TargetConfigRow(name="my-app", base_url="https://x.test", endpoint_path="/chat", method="POST",
                          auth={"type": "none"}, request_template={"message": "{{turns[-1].content}}"},
                          response_extractor={"answer": "$.answer"})
     session.add(tc); session.commit()
@@ -122,7 +122,7 @@ def test_list_runs_returns_real_target_and_dataset_names(client, db_session):
     assert body[0]["id"] == run.id
     assert body[0]["target_config_id"] == tid
     assert body[0]["eval_set_id"] == sid
-    assert body[0]["target_name"] == "ecosa"
+    assert body[0]["target_name"] == "my-app"
     assert body[0]["eval_set_name"] == "s"
     assert body[0]["pass_rate"] == 0.875
 
@@ -136,7 +136,7 @@ def test_get_run_status_and_report(client, db_session):
               judge_provider="openai", judge_model="gpt-4o", judge_prompt_version="v1",
               judge_params={}, summary={"pass_rate": 1.0, "passed": 1, "judged": 1, "errors": 0,
                                         "dimension_avg": {"relevance": 5.0}, "latency_p95_ms": 10},
-              config_snapshot={"target": {"name": "ecosa"}, "judge": {"provider_model": "openai/gpt-4o"}})
+              config_snapshot={"target": {"name": "my-app"}, "judge": {"provider_model": "openai/gpt-4o"}})
     db_session.add(run); db_session.flush()
     db_session.add(RunCase(run_id=run.id, external_id="1", answer="hi", latency_ms=10,
                            scores=[{"dimension": "relevance", "score": 5, "rationale": ""}],
@@ -145,7 +145,7 @@ def test_get_run_status_and_report(client, db_session):
 
     st = client.get(f"/api/runs/{run.id}").json()
     assert st["status"] == "done" and st["judge_model"] == "gpt-4o"
-    assert st["target_name"] == "ecosa"
+    assert st["target_name"] == "my-app"
     assert st["eval_set_name"] == "s"
     assert st["repo_name"] == "eval-agent-core"
     assert st["repo_branch"] == "main"

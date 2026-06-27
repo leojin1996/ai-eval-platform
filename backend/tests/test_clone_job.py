@@ -24,7 +24,7 @@ def test_clone_job_none_repo_returns_without_raising(db_session):
 
 
 def test_clone_job_local_uses_register_and_marks_ready(db_session):
-    r = RepoRow(source_type="local", git_url="/data/local-projects/ecosa-ai",
+    r = RepoRow(source_type="local", git_url="/data/local-projects/my-app",
                 clone_status="pending")
     db_session.add(r); db_session.commit()
     seen = {}
@@ -36,8 +36,8 @@ def test_clone_job_local_uses_register_and_marks_ready(db_session):
     clone_repo_job(r.id, session_factory=lambda: db_session,
                    clone_fn=boom_clone, register_local_fn=fake_register)
     db_session.refresh(r)
-    assert seen["path"] == "/data/local-projects/ecosa-ai"
-    assert r.clone_status == "ready" and r.local_path == "/data/local-projects/ecosa-ai"
+    assert seen["path"] == "/data/local-projects/my-app"
+    assert r.clone_status == "ready" and r.local_path == "/data/local-projects/my-app"
 
 
 def test_clone_job_local_missing_path_marks_failed(db_session):

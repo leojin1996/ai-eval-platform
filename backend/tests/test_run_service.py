@@ -58,11 +58,11 @@ def test_execute_run_uses_direct_target_token_before_env_var(db_session, monkeyp
     target.auth = {
         "type": "bearer",
         "header_name": "Authorization",
-        "token_env": "ECOSA_TOKEN",
+        "token_env": "TARGET_BEARER_TOKEN",
         "token": "direct-secret",
     }
     db_session.commit()
-    monkeypatch.setenv("ECOSA_TOKEN", "env-secret")
+    monkeypatch.setenv("TARGET_BEARER_TOKEN", "env-secret")
     seen = {}
 
     async def _call(spec, timeout=30.0, client=None):
@@ -82,9 +82,9 @@ def test_execute_run_falls_back_to_token_env(db_session, monkeypatch):
     rid = _seed(db_session)
     run = db_session.get(Run, rid)
     target = db_session.get(TargetConfigRow, run.target_config_id)
-    target.auth = {"type": "bearer", "header_name": "Authorization", "token_env": "ECOSA_TOKEN"}
+    target.auth = {"type": "bearer", "header_name": "Authorization", "token_env": "TARGET_BEARER_TOKEN"}
     db_session.commit()
-    monkeypatch.setenv("ECOSA_TOKEN", "env-secret")
+    monkeypatch.setenv("TARGET_BEARER_TOKEN", "env-secret")
     seen = {}
 
     async def _call(spec, timeout=30.0, client=None):

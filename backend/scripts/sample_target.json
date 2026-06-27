@@ -1,5 +1,5 @@
-{"name": "ecosa-ai", "base_url": "http://localhost:8000", "endpoint_path": "/api/v1/chat",
+{"name": "my-chat-api", "base_url": "http://localhost:8000", "endpoint_path": "/api/v1/chat",
  "method": "POST",
- "auth": {"type": "bearer", "header_name": "Authorization", "token_env": "ECOSA_TOKEN"},
+ "auth": {"type": "bearer", "header_name": "Authorization", "token_env": "TARGET_BEARER_TOKEN"},
  "request_template": {"message": "{{turns[-1].content}}", "region": "{{metadata.region}}"},
  "response_extractor": {"answer": "$.answer", "extra": {"should_escalate": "$.should_escalate"}}}
