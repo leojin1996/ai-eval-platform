@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.uv-cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+backend/secret_file
+
+# Local data / clones
+repos_cache/
+*.sqlite3
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# local smoke/dev sqlite + build caches
+*.db*
+*.tsbuildinfo
+
+# Documents & local dev
+docs/
+.claude/
+smoke_multiturn.csv
+
+# Generated artifacts
+generated/

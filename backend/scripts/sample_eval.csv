@@ -1,0 +1,9 @@
+question,golden_answer,region,domain
+"What is your return policy?","30-day returns on unused items.",AU,returns_refunds
+"Do you ship to New Zealand?","Yes, we ship to NZ.",NZ,shipping_delivery
+"How long is the warranty on mattresses?","10 years.",AU,warranty_claims
+"Where is my order 100123?","",AU,order
+"Do your sofas come assembled?","",AU,product
+"Can I exchange a mattress for a different size?","Yes, exchanges are available within 30 days.",AU,returns_refunds
+"What payment methods do you accept?","We accept Visa, Mastercard, Afterpay, and bank transfer.",AU,payment
+"How do I track my delivery?","You can track your order via the link in your shipping confirmation email.",AU,shipping_delivery

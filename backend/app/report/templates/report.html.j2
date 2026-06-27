@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EvalEngine Report — {{ r.target_name }}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root {
+  --bg:#0f1419; --panel:#171d26; --panel2:#1e2630; --line:#2a3441;
+  --ink:#e6edf3; --sub:#9aa7b4; --mut:#6b7785;
+  --good:#3fb950; --warn:#d29922; --bad:#f85149; --info:#58a6ff; --vio:#bc8cff;
+  --chip:#222c38;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.6;padding:24px}
+a{color:var(--info);text-decoration:none}
+h1{font-size:22px;font-weight:700;margin-bottom:4px}
+h2{font-size:16px;font-weight:600;color:var(--sub);text-transform:uppercase;letter-spacing:.5px;margin:28px 0 12px}
+.sub{color:var(--sub);font-size:13px;margin-top:2px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 8px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi .n{font-size:30px;font-weight:700;line-height:1.1}
+.kpi .l{color:var(--sub);font-size:12.5px;margin-top:4px}
+.callout{background:linear-gradient(180deg,#19222e,#161d27);border:1px solid var(--line);border-left:3px solid var(--info);border-radius:10px;padding:14px 16px;margin:12px 0;color:var(--ink)}
+.bar-row{display:grid;grid-template-columns:170px 1fr 52px;align-items:center;gap:10px;margin:7px 0}
+.bar-label{color:var(--ink);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{background:#0b0f14;border-radius:6px;height:18px;overflow:hidden;border:1px solid var(--line)}
+.fill{height:100%;border-radius:6px}
+.bar-val{color:var(--sub);font-size:12px;text-align:right}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+.panel-title{font-weight:600;font-size:14px;margin-bottom:6px}
+.panel-meta{color:var(--sub);font-size:12px;margin-bottom:8px}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--sub)}
+.pill-good{border-color:var(--good);color:var(--good);background:rgba(63,185,80,.1)}
+.pill-warn{border-color:var(--warn);color:var(--warn);background:rgba(210,153,34,.1)}
+.pill-bad{border-color:var(--bad);color:var(--bad);background:rgba(248,81,73,.1)}
+.pill-info{border-color:var(--info);color:var(--info);background:rgba(88,166,255,.1)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--sub);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+td.mono{font-family:ui-monospace,monospace;font-size:12px}
+.diag-row td{background:var(--panel2);color:var(--sub);font-size:12px;padding:7px 10px}
+.section{margin-top:32px}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--mut);font-size:12px}
+</style>
+</head>
+<body>
+
+{# ── header ── #}
+<h1>EvalEngine Report: {{ r.target_name }}</h1>
+<p class="sub">Judge: <code>{{ r.judge_provider_model }}</code> &nbsp;·&nbsp; Prompt: {{ r.judge_prompt_version }} &nbsp;·&nbsp; Run #{{ r.run_id or "—" }}</p>
+
+{# ── KPI strip ── #}
+{% set pass_rate = (r.summary.pass_rate or 0) * 100 %}
+{% set failed = (r.summary.judged or 0) - (r.summary.passed or 0) %}
+<div class="kpis">
+  <div class="kpi">
+    <div class="n" style="color:{% if pass_rate >= 80 %}var(--good){% elif pass_rate >= 60 %}var(--warn){% else %}var(--bad){% endif %}">{{ pass_rate | round(1) }}%</div>
+    <div class="l">Pass Rate ({{ r.summary.passed or 0 }}/{{ r.summary.judged or 0 }})</div>
+  </div>
+  <div class="kpi">
+    <div class="n" style="color:{% if failed > 0 %}var(--bad){% else %}var(--good){% endif %}">{{ failed }}</div>
+    <div class="l">Failed Cases</div>
+  </div>
+  <div class="kpi">
+    <div class="n" style="color:{% if (r.summary.errors or 0) > 0 %}var(--warn){% else %}var(--good){% endif %}">{{ r.summary.errors or 0 }}</div>
+    <div class="l">Errors</div>
+  </div>
+  <div class="kpi">
+    <div class="n" style="color:var(--info)">{{ r.summary.latency_p95_ms or "—" }}{% if r.summary.latency_p95_ms %}<span style="font-size:14px;font-weight:400"> ms</span>{% endif %}</div>
+    <div class="l">Latency p95</div>
+  </div>
+</div>
+
+{# ── summary callout ── #}
+{% if analysis_summary.summary %}
+<div class="callout">
+  <strong style="color:var(--info)">Key Finding</strong><br>
+  {{ analysis_summary.summary }}
+</div>
+{% endif %}
+
+{# ── section 1: dimension performance ── #}
+{% if r.summary.dimension_avg %}
+<div class="section">
+<h2>Dimension Performance</h2>
+{% for dim, avg in r.summary.dimension_avg.items() %}
+  {% set pct = ((avg / 5) * 100) | round(1) %}
+  {% if avg >= 4 %}{% set fill_color = "var(--good)" %}
+  {% elif avg >= 3 %}{% set fill_color = "var(--warn)" %}
+  {% else %}{% set fill_color = "var(--bad)" %}
+  {% endif %}
+  <div class="bar-row">
+    <span class="bar-label">{{ dim }}</span>
+    <div class="track"><div class="fill" style="width:{{ pct }}%;background:{{ fill_color }}"></div></div>
+    <span class="bar-val">{{ avg | round(2) }}/5</span>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+
+{# ── section 2: failure analysis ── #}
+{% if dim_failure_sorted %}
+<div class="section">
+<h2>Failure Analysis by Dimension</h2>
+{% for dim, count in dim_failure_sorted %}
+  {% set pct = ((count / max_fail) * 100) | round(1) %}
+  <div class="bar-row">
+    <span class="bar-label">{{ dim }}</span>
+    <div class="track"><div class="fill" style="width:{{ pct }}%;background:var(--bad)"></div></div>
+    <span class="bar-val">{{ count }}</span>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+
+{# ── section 3: root cause analysis ── #}
+{% if analysis_summary %}
+<div class="section">
+<h2>Root Cause Analysis</h2>
+{% if analysis_summary.summary %}
+<div class="callout">{{ analysis_summary.summary }}</div>
+{% endif %}
+{% if analysis_summary.fixes %}
+{% for fix in analysis_summary.fixes %}
+  {% set title = fix.title if fix.title is defined else fix.description %}
+  {% set sev = fix.severity or "info" %}
+  {% if sev == "critical" or sev == "high" %}{% set sev_class = "pill-bad" %}
+  {% elif sev == "medium" or sev == "warning" %}{% set sev_class = "pill-warn" %}
+  {% else %}{% set sev_class = "pill-info" %}
+  {% endif %}
+  <div class="panel">
+    <div class="panel-title">{{ title }}</div>
+    {% if fix.file %}
+    <div class="panel-meta"><code>{{ fix.file }}{% if fix.line %}:{{ fix.line }}{% endif %}</code></div>
+    {% endif %}
+    <p style="color:var(--sub);font-size:13px;margin:6px 0">{{ fix.description }}</p>
+    <span class="pill {{ sev_class }}">{{ sev }}</span>
+  </div>
+{% endfor %}
+{% endif %}
+</div>
+{% endif %}
+
+{# ── section 4: failing cases table ── #}
+<div class="section">
+<h2>Failing Cases</h2>
+{% set has_failing = namespace(v=false) %}
+{% for c in r.cases %}{% if not (c.judge and c.judge.passed) %}{% set has_failing.v = true %}{% endif %}{% endfor %}
+{% if has_failing.v %}
+<table>
+  <thead><tr>
+    <th>ID</th>
+    <th>Score</th>
+    <th>Latency</th>
+    <th>Answer / Error</th>
+    <th>Rationale</th>
+    <th>Diagnosis</th>
+  </tr></thead>
+  <tbody>
+  {% for c in r.cases %}
+  {% if not (c.judge and c.judge.passed) %}
+    {% set diag = case_diagnosis[c.external_id] if c.external_id in case_diagnosis else none %}
+    <tr>
+      <td class="mono">{{ c.external_id }}</td>
+      <td>
+        {% if c.judge %}
+          <span class="pill {% if c.judge.passed %}pill-good{% else %}pill-bad{% endif %}">
+            {{ c.judge.overall_score | round(1) }}
+          </span>
+        {% elif c.error %}
+          <span class="pill pill-warn">ERR</span>
+        {% else %}
+          <span class="pill">—</span>
+        {% endif %}
+      </td>
+      <td style="color:var(--sub)">{{ c.latency_ms or "—" }}{% if c.latency_ms %} ms{% endif %}</td>
+      <td style="color:var(--sub);max-width:280px;word-break:break-word">
+        {% if c.error %}
+          <span style="color:var(--bad)">{{ c.error[:200] }}</span>
+        {% else %}
+          {{ (c.answer or "")[:200] }}
+        {% endif %}
+      </td>
+      <td style="color:var(--sub);max-width:220px;word-break:break-word">
+        {% if c.judge %}{{ c.judge.rationale[:200] }}{% else %}—{% endif %}
+      </td>
+      <td>
+        {% if diag %}
+          <span class="pill pill-info">{{ (diag.confidence * 100) | round(0) | int }}% conf</span>
+        {% else %}—{% endif %}
+      </td>
+    </tr>
+    {% if diag and diag.root_cause %}
+    <tr class="diag-row">
+      <td colspan="6">
+        <strong style="color:var(--vio)">Root cause:</strong> {{ diag.root_cause }}
+        {% if diag.suggested_fix %}&nbsp;·&nbsp;<strong>Fix:</strong> {{ diag.suggested_fix }}{% endif %}
+      </td>
+    </tr>
+    {% endif %}
+  {% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p style="color:var(--good)">All cases passed.</p>
+{% endif %}
+</div>
+
+<footer>
+  Note: this run is <strong>single-turn</strong> — each case sends one user message with no conversation history.
+  &nbsp;·&nbsp; Total cases: {{ r.total }}
+  {% if analysis_summary.analyzed %}&nbsp;·&nbsp; Cases analyzed: {{ analysis_summary.analyzed }}{% endif %}
+</footer>
+
+</body>
+</html>

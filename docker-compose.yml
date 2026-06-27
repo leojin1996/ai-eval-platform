@@ -1,0 +1,65 @@
+services:
+  redis:
+    image: redis:7
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: sqlite:////data/ai_eval.db
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - evaldata:/data
+      # Persist cloned repos across container rebuilds (white-box analysis).
+      - ./backend/repos_cache:/app/repos_cache
+      # Mount a host directory of local projects at the SAME path inside the
+      # container, so a "Local Project" path configured in the UI resolves
+      # verbatim. Override the host root via project-root .env: LOCAL_PROJECTS_HOST_PATH=/path/to/projects
+      - ${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:ro
+    depends_on: [redis]
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: python worker.py
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: sqlite:////data/ai_eval.db
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - evaldata:/data
+      - ./backend/repos_cache:/app/repos_cache
+      # Local projects mounted at the same path as on the host (white-box analysis).
+      - ${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:${LOCAL_PROJECTS_HOST_PATH:-/Users/apple/Documents/Projects}:ro
+      # Target runs on the host; mount its log dir read-only for grep_log.
+      # Override via project-root .env: TARGET_LOGS_HOST_PATH=/path/to/logs
+      - ${TARGET_LOGS_HOST_PATH:-/Users/apple/Documents/Projects/ecosa-ai/logs}:/data/target-logs:ro
+    depends_on: [redis]
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    # SITE_ADDRESS=":80" for local/HTTP, or "your-domain.com" for prod HTTPS.
+    # TLS_EMAIL is used by Caddy for Let's Encrypt when a domain is set.
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TLS_EMAIL: ${TLS_EMAIL:-admin@example.com}
+    ports:
+      - "${WEB_BIND_IP:-}${HTTP_PORT:-80}:80"
+      - "${WEB_BIND_IP:-}${HTTPS_PORT:-443}:443"
+    depends_on: [api]
+    restart: unless-stopped
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+
+volumes:
+  evaldata:
+  caddydata:
+  caddyconfig:

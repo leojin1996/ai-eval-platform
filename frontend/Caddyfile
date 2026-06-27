@@ -1,0 +1,22 @@
+# SITE_ADDRESS: ":80" for local/HTTP, or "your-domain.com" for prod (Caddy
+# then auto-provisions a Let's Encrypt cert — requires ports 80+443 reachable
+# and a TLS_EMAIL set in the global block below).
+{
+	email {$TLS_EMAIL:admin@example.com}
+}
+
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# API → backend service
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# SPA static files with client-side routing fallback
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
