@@ -54,14 +54,17 @@ def _sort_fixes(fixes: list[dict]) -> list[dict]:
     return sorted(fixes, key=lambda f: (_priority_rank(str(f.get("priority") or "")), str(f.get("title") or "")))
 
 
-def _default_summarize(evs, cfg):
+def _default_summarize(evs, cfg, locale="en"):
     from app.judge.llm_client import complete
+    from app.whitebox.locale import analysis_language_rule, normalize_analysis_locale
     import json
+    lang = normalize_analysis_locale(locale)
     payload = [{"id": e.external_id, "root_cause": d.root_cause} for e, d in evs]
     raw = complete(cfg,
                    "Summarize common root causes across the failing cases and propose prioritized fixes as JSON.\n"
                    "When multiple distinct issues exist, assign each fix a priority (P0 = highest impact, then P1, P2, ...).\n"
                    "Order fixes from highest to lowest priority.\n"
+                   f"{analysis_language_rule(lang)}\n"
                    'Respond with ONLY: {"summary":str,"fixes":[{"priority":str,"title":str,"ref":str}]}',
                    json.dumps(payload), json_mode=True)
     try:
@@ -74,11 +77,13 @@ def _default_summarize(evs, cfg):
 
 
 def analyze_run(session, run_id, *, diagnose_fn=diagnose_case, summarize_fn=None,
-                model: str | None = None):
+                model: str | None = None, locale: str | None = None):
     from app.runtime_config import get_runtime_config
+    from app.whitebox.locale import resolve_analysis_locale
     runtime = get_runtime_config(session)
     run = session.get(Run, run_id)
     model = normalize_model(model or run.analyze_model or runtime.analyze_llm_model)
+    resolved_locale = resolve_analysis_locale(explicit=locale, config_snapshot=run.config_snapshot)
     repo = session.get(RepoRow, run.repo_id) if run.repo_id else None
     if repo is None or repo.clone_status != "ready":
         run.analysis_status = "failed"
@@ -86,7 +91,11 @@ def analyze_run(session, run_id, *, diagnose_fn=diagnose_case, summarize_fn=None
         raise ValueError("repo not ready for analysis")
     run.analysis_status = "running"; run.analyze_model = model; session.commit()
     analysis_prompt = (run.analysis_prompt or "").strip() or None
-    cfg = JudgeConfig(provider_model=model, api_key_env=runtime.judge_api_key_env)
+    cfg = JudgeConfig(
+        provider_model=model,
+        api_key_env=runtime.judge_api_key_env,
+        api_base=runtime.llm_api_base,
+    )
     rt = RepoTools(repo.local_path); lr = LogReader(LogSource(**(repo.log_source or {"type": "none"})))
     failing = [rc for rc in session.query(RunCase).filter_by(run_id=run_id).all()
                if (rc.passed is False) or rc.error]
@@ -106,7 +115,7 @@ def analyze_run(session, run_id, *, diagnose_fn=diagnose_case, summarize_fn=None
         # — exceptions are returned, not raised, so a single broken case never
         # poisons the executor or the surrounding analyse_run() call.
         try:
-            return ev, diagnose_fn(ev, rt, lr, cfg, analysis_prompt=analysis_prompt)
+            return ev, diagnose_fn(ev, rt, lr, cfg, analysis_prompt=analysis_prompt, locale=resolved_locale)
         except Exception as e:
             return ev, e
 
@@ -129,7 +138,7 @@ def analyze_run(session, run_id, *, diagnose_fn=diagnose_case, summarize_fn=None
                     diagnosed.append((ev, payload))
                 session.commit()
 
-    summarize = summarize_fn or _default_summarize
+    summarize = summarize_fn or (lambda evs, cfg: _default_summarize(evs, cfg, resolved_locale))
     # Re-load failing rows so summaries include both pre-existing and newly written diagnoses.
     failing = [rc for rc in session.query(RunCase).filter_by(run_id=run_id).all()
                if (rc.passed is False) or rc.error]

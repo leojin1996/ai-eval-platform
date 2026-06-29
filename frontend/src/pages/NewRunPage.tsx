@@ -4,9 +4,10 @@ import { api } from "../api";
 import type { EvalSet, Repo, Target } from "../types";
 import { Button, Field, PageTopbar, Select } from "../components/ui";
 import { useI18n } from "../i18n";
+import { mergeAnalysisInstructions, mergeJudgeInstructions } from "../judgeDimensions";
 
 export function NewRunPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const nav = useNavigate();
   const [sets, setSets] = useState<EvalSet[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
@@ -60,14 +61,15 @@ export function NewRunPage() {
           provider_model: model,
           prompt_version: "v1",
           temperature: 0,
-          instructions: judgePrompt.trim() || null,
+          instructions: mergeJudgeInstructions(lang, judgePrompt),
         },
         concurrency,
         pass_threshold: passThresholdPct / 20,
         repo_id: repoId === "" ? null : Number(repoId),
         auto_analyze: autoAnalyze,
         analysis_model: analysisModel.trim() || null,
-        analysis_prompt: analysisPrompt.trim() || null,
+        analysis_prompt: mergeAnalysisInstructions(lang, analysisPrompt),
+        analysis_locale: lang,
       });
       nav(`/runs/${run_id}`);
     } catch (e) {

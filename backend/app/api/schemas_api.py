@@ -70,6 +70,12 @@ class TargetOut(BaseModel):
     token_masked: Optional[str] = None
 
 
+class TargetDetailOut(TargetOut):
+    method: Literal["POST", "GET"] = "POST"
+    request_template: dict[str, Any] = Field(default_factory=dict)
+    response_extractor: dict[str, Any] = Field(default_factory=dict)
+
+
 class TargetUpdate(BaseModel):
     name: Optional[str] = None
     base_url: Optional[str] = None
@@ -113,6 +119,7 @@ class RunIn(BaseModel):
     auto_analyze: bool = True
     analysis_model: Optional[str] = None
     analysis_prompt: Optional[str] = Field(default=None, max_length=4000)
+    analysis_locale: Optional[Literal["en", "zh"]] = None
 
     @field_validator("analysis_prompt")
     @classmethod
@@ -132,6 +139,7 @@ class AnalyzeRunIn(BaseModel):
     repo_id: Optional[int] = None
     analysis_model: Optional[str] = None
     analysis_prompt: Optional[str] = Field(default=None, max_length=4000)
+    analysis_locale: Optional[Literal["en", "zh"]] = None
     force: bool = False
 
     @field_validator("analysis_model", "analysis_prompt")
@@ -181,6 +189,7 @@ class AppSettingsOut(BaseModel):
     llm_api_base: Optional[str] = None
     run_job_timeout: int
     analyze_job_timeout: int
+    target_request_timeout: int
     analyze_concurrency: int
     system: SystemInfoOut
 
@@ -199,6 +208,7 @@ class AppSettingsIn(BaseModel):
     llm_api_base: Optional[str] = None
     run_job_timeout: Optional[int] = None
     analyze_job_timeout: Optional[int] = None
+    target_request_timeout: Optional[int] = None
     analyze_concurrency: Optional[int] = None
 
     @field_validator("pass_threshold")
@@ -210,7 +220,7 @@ class AppSettingsIn(BaseModel):
             raise ValueError("pass_threshold must be between 0 and 5")
         return value
 
-    @field_validator("run_job_timeout", "analyze_job_timeout")
+    @field_validator("run_job_timeout", "analyze_job_timeout", "target_request_timeout")
     @classmethod
     def _timeout_range(cls, value: Optional[int]) -> Optional[int]:
         if value is None:

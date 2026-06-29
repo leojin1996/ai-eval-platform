@@ -1,9 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Target } from "../types";
+import type { Target, TargetDetail } from "../types";
 import { Badge, Button, Field, ListCard, PageTopbar } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { TransKey } from "../i18n";
+import {
+  DEFAULT_PRESET_ID,
+  TARGET_PRESETS,
+  authModeFromImport,
+  formatTargetJson,
+  getPreset,
+  parseJsonObject,
+  parseTargetImportJson,
+  type TargetImportPayload,
+} from "../targetPresets";
 
 type TargetRow = Target & { token_env?: string | null };
 type AuthMode = "none" | "env" | "direct";
@@ -28,15 +38,46 @@ function authLabel(target: TargetRow, t: TFn) {
   return t("targets.noAuthLabel");
 }
 
+function fieldsFromPreset(presetId: string) {
+  const preset = getPreset(presetId) ?? getPreset(DEFAULT_PRESET_ID)!;
+  return {
+    baseUrl: preset.base_url,
+    endpointPath: preset.endpoint_path,
+    authMode: preset.authMode,
+    tokenEnv: preset.tokenEnv,
+    requestTemplateJson: formatTargetJson(preset.request_template),
+    responseExtractorJson: formatTargetJson(preset.response_extractor),
+  };
+}
+
+function matchPresetId(detail: TargetDetail): string {
+  for (const preset of TARGET_PRESETS) {
+    if (
+      detail.endpoint_path === preset.endpoint_path
+      && JSON.stringify(detail.request_template ?? {}) === JSON.stringify(preset.request_template)
+      && JSON.stringify(detail.response_extractor ?? {}) === JSON.stringify(preset.response_extractor)
+    ) {
+      return preset.id;
+    }
+  }
+  return "";
+}
+
 export function TargetsPage() {
   const { t } = useI18n();
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const defaultPreset = fieldsFromPreset(DEFAULT_PRESET_ID);
   const [targets, setTargets] = useState<TargetRow[]>([]);
   const [name, setName] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [endpointPath, setEndpointPath] = useState("/v1/chat/completions");
-  const [authMode, setAuthMode] = useState<AuthMode>("none");
-  const [tokenEnv, setTokenEnv] = useState("");
+  const [baseUrl, setBaseUrl] = useState(defaultPreset.baseUrl);
+  const [endpointPath, setEndpointPath] = useState(defaultPreset.endpointPath);
+  const [authMode, setAuthMode] = useState<AuthMode>(defaultPreset.authMode);
+  const [tokenEnv, setTokenEnv] = useState(defaultPreset.tokenEnv);
   const [directToken, setDirectToken] = useState("");
+  const [presetId, setPresetId] = useState(DEFAULT_PRESET_ID);
+  const [requestTemplateJson, setRequestTemplateJson] = useState(defaultPreset.requestTemplateJson);
+  const [responseExtractorJson, setResponseExtractorJson] = useState(defaultPreset.responseExtractorJson);
+  const [importJson, setImportJson] = useState("");
   const [editingTarget, setEditingTarget] = useState<TargetRow | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -60,25 +101,95 @@ export function TargetsPage() {
   }
 
   function resetForm() {
+    const preset = fieldsFromPreset(DEFAULT_PRESET_ID);
     setName("");
-    setBaseUrl("");
-    setEndpointPath("/v1/chat/completions");
-    setAuthMode("none");
-    setTokenEnv("");
+    setBaseUrl(preset.baseUrl);
+    setEndpointPath(preset.endpointPath);
+    setAuthMode(preset.authMode);
+    setTokenEnv(preset.tokenEnv);
     setDirectToken("");
+    setPresetId(DEFAULT_PRESET_ID);
+    setRequestTemplateJson(preset.requestTemplateJson);
+    setResponseExtractorJson(preset.responseExtractorJson);
+    setImportJson("");
     setEditingTarget(null);
   }
 
-  function editTarget(target: TargetRow) {
+  function applyPreset(id: string) {
+    const preset = getPreset(id);
+    if (!preset) return;
+    const fields = fieldsFromPreset(id);
+    setPresetId(id);
+    setBaseUrl(fields.baseUrl);
+    setEndpointPath(fields.endpointPath);
+    setAuthMode(fields.authMode);
+    setTokenEnv(fields.tokenEnv);
+    setRequestTemplateJson(fields.requestTemplateJson);
+    setResponseExtractorJson(fields.responseExtractorJson);
+  }
+
+  function applyImportPayload(payload: TargetImportPayload, preserveName = false) {
+    if (payload.name && !preserveName) setName(payload.name);
+    if (payload.base_url) setBaseUrl(payload.base_url);
+    if (payload.endpoint_path) setEndpointPath(payload.endpoint_path);
+    if (payload.auth) {
+      setAuthMode(authModeFromImport(payload.auth));
+      setTokenEnv(payload.auth.token_env || "");
+      if (payload.auth.token) setDirectToken(payload.auth.token);
+    }
+    if (payload.request_template) {
+      setRequestTemplateJson(formatTargetJson(payload.request_template));
+    }
+    if (payload.response_extractor) {
+      setResponseExtractorJson(formatTargetJson(payload.response_extractor));
+    }
+    setPresetId("");
+    setMsg(t("targets.importApplied"));
+  }
+
+  function applyImportText(raw: string, preserveName = false) {
+    const parsed = parseTargetImportJson(raw);
+    if (!parsed.ok) {
+      setErr(t("targets.invalidJson", { error: parsed.error }));
+      return false;
+    }
+    setErr("");
+    applyImportPayload(parsed.value, preserveName);
+    return true;
+  }
+
+  function onImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? "");
+      setImportJson(text);
+      applyImportText(text, Boolean(editingTarget));
+    };
+    reader.readAsText(file);
+  }
+
+  async function editTarget(target: TargetRow) {
     setErr("");
     setMsg("");
     setEditingTarget(target);
-    setName(target.name);
-    setBaseUrl(target.base_url);
-    setEndpointPath(target.endpoint_path);
-    setAuthMode(authModeFor(target));
-    setTokenEnv(target.token_env || "");
-    setDirectToken("");
+    try {
+      const detail = await api.getTarget(target.id);
+      setName(detail.name);
+      setBaseUrl(detail.base_url);
+      setEndpointPath(detail.endpoint_path);
+      setAuthMode(authModeFor(detail));
+      setTokenEnv(detail.token_env || "");
+      setDirectToken("");
+      setRequestTemplateJson(formatTargetJson(detail.request_template ?? {}));
+      setResponseExtractorJson(formatTargetJson(detail.response_extractor ?? {}));
+      setPresetId(matchPresetId(detail));
+      setImportJson("");
+    } catch (e) {
+      setErr(String(e));
+    }
   }
 
   function buildAuth() {
@@ -112,20 +223,26 @@ export function TargetsPage() {
     setMsg("");
     const auth = buildAuth();
     if (!auth) return;
+
+    const requestTemplate = parseJsonObject(requestTemplateJson, "request template");
+    if (!requestTemplate.ok) {
+      setErr(t("targets.invalidJson", { error: requestTemplate.error }));
+      return;
+    }
+    const responseExtractor = parseJsonObject(responseExtractorJson, "response extractor");
+    if (!responseExtractor.ok) {
+      setErr(t("targets.invalidJson", { error: responseExtractor.error }));
+      return;
+    }
+
     const cfg = {
       name,
       base_url: baseUrl,
       endpoint_path: endpointPath,
       method: "POST",
       auth,
-      request_template: {
-        message: "{{turns[-1].content}}",
-        region: "{{metadata.region}}",
-      },
-      response_extractor: {
-        answer: "$.answer",
-        extra: { should_escalate: "$.should_escalate" },
-      },
+      request_template: requestTemplate.value,
+      response_extractor: responseExtractor.value,
     };
     try {
       if (editingTarget) {
@@ -165,6 +282,27 @@ export function TargetsPage() {
             </div>
             <div className="panel-body">
               <div className="form-stack">
+                <Field label={t("targets.preset")} hint={t("targets.presetHint")}>
+                  <select
+                    className="select"
+                    value={presetId}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next) applyPreset(next);
+                      else setPresetId("");
+                    }}
+                  >
+                    <option value="">{t("targets.presetCustom")}</option>
+                    {TARGET_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>{t(preset.labelKey)}</option>
+                    ))}
+                  </select>
+                </Field>
+                {presetId && getPreset(presetId) && (
+                  <p className="section-subtitle" style={{ margin: 0, fontSize: 12 }}>
+                    {t(getPreset(presetId)!.descriptionKey)}
+                  </p>
+                )}
                 <Field label={t("targets.name")}>
                   <input
                     type="text"
@@ -223,6 +361,57 @@ export function TargetsPage() {
                     />
                   </Field>
                 )}
+                <Field label={t("targets.requestTemplate")} hint={t("targets.requestTemplateHint")}>
+                  <textarea
+                    className="mono"
+                    value={requestTemplateJson}
+                    onChange={(e) => {
+                      setRequestTemplateJson(e.target.value);
+                      setPresetId("");
+                    }}
+                    rows={8}
+                  />
+                </Field>
+                <Field label={t("targets.responseExtractor")} hint={t("targets.responseExtractorHint")}>
+                  <textarea
+                    className="mono"
+                    value={responseExtractorJson}
+                    onChange={(e) => {
+                      setResponseExtractorJson(e.target.value);
+                      setPresetId("");
+                    }}
+                    rows={5}
+                  />
+                </Field>
+                <Field label={t("targets.importJson")} hint={t("targets.importJsonHint")}>
+                  <textarea
+                    className="mono"
+                    value={importJson}
+                    onChange={(e) => setImportJson(e.target.value)}
+                    placeholder={t("targets.importJsonPlaceholder")}
+                    rows={6}
+                  />
+                  <div className="actions-row" style={{ marginTop: 10 }}>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      hidden
+                      onChange={onImportFile}
+                    />
+                    <Button variant="secondary" onClick={() => importInputRef.current?.click()}>
+                      <i className="ti ti-upload" aria-hidden="true" />
+                      {t("targets.importJson")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => applyImportText(importJson, Boolean(editingTarget))}
+                      disabled={!importJson.trim()}
+                    >
+                      {t("targets.applyImport")}
+                    </Button>
+                  </div>
+                </Field>
                 <div className="divider" />
                 <div className="actions-row">
                   {editingTarget && (

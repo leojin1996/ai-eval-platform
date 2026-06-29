@@ -1,0 +1,16 @@
+{
+  "name": "AnchenChat-Local",
+  "base_url": "http://host.docker.internal:8011",
+  "endpoint_path": "/chat/complete",
+  "method": "POST",
+  "auth": {"type": "none"},
+  "request_template": {
+    "device_id": "eval-engine",
+    "assistant_id": "sales",
+    "messages": [{"role": "user", "content": "{{turns[-1].content}}"}]
+  },
+  "response_extractor": {
+    "answer": "$.text",
+    "extra": {"route": "$.route"}
+  }
+}

@@ -43,6 +43,7 @@ def _build_response(session) -> AppSettingsOut:
         llm_api_base=cfg.llm_api_base,
         run_job_timeout=cfg.run_job_timeout,
         analyze_job_timeout=cfg.analyze_job_timeout,
+        target_request_timeout=cfg.target_request_timeout,
         analyze_concurrency=cfg.analyze_concurrency,
         system=sysinfo,
     )

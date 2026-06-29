@@ -123,6 +123,28 @@ def test_delete_target_not_found(client):
     assert client.delete("/api/targets/999").status_code == 404
 
 
+def test_get_target_returns_templates_without_token(client):
+    body = {"name": "my-app", "base_url": "https://svc.test", "endpoint_path": "/chat/complete",
+            "method": "POST", "auth": {"type": "bearer", "header_name": "Authorization", "token": "secret-token"},
+            "request_template": {"device_id": "eval-engine", "messages": [{"role": "user", "content": "{{turns[-1].content}}"}]},
+            "response_extractor": {"answer": "$.text"}}
+    target_id = client.post("/api/targets", json=body).json()["id"]
+
+    detail = client.get(f"/api/targets/{target_id}")
+
+    assert detail.status_code == 200
+    payload = detail.json()
+    assert payload["endpoint_path"] == "/chat/complete"
+    assert payload["request_template"]["device_id"] == "eval-engine"
+    assert payload["response_extractor"]["answer"] == "$.text"
+    assert payload["token_masked"] == "secret...oken"
+    assert "secret-token" not in str(payload)
+
+
+def test_get_target_not_found(client):
+    assert client.get("/api/targets/999").status_code == 404
+
+
 def test_delete_target_blocked_when_used_by_run(client, db_session):
     from app.db.models import Run, TargetConfigRow
     row = TargetConfigRow(name="my-app", base_url="https://svc.test", endpoint_path="/api/v1/chat")

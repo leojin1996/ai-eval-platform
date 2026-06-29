@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # be tuned per-deployment (and per-run from the UI).
     run_job_timeout: int = 3600
     analyze_job_timeout: int = 3600
+    # Per-case HTTP timeout when calling the evaluation target (LLM backends can
+    # be slow). Separate from run_job_timeout which caps the whole RQ job.
+    target_request_timeout: int = 120
     # Number of failing cases the white-box analyzer diagnoses in parallel.
     # 1 = sequential (legacy behaviour). The cap (32) is mostly there to keep
     # rate-limited LLM providers happy; tune via Settings if your provider's

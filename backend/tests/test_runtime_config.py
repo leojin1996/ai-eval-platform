@@ -13,6 +13,7 @@ def test_falls_back_to_env_when_no_overrides(db_session):
     assert cfg.llm_api_base == s.llm_api_base
     assert cfg.run_job_timeout == s.run_job_timeout
     assert cfg.analyze_job_timeout == s.analyze_job_timeout
+    assert cfg.target_request_timeout == s.target_request_timeout
     assert cfg.analyze_concurrency == s.analyze_concurrency
 
 

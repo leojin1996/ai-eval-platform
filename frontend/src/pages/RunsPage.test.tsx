@@ -227,8 +227,9 @@ it("row actions open Analyze Run dialog and submit repo binding", async () => {
   await userEvent.click(screen.getByRole("button", { name: /start analysis/i }));
 
   expect(api.analyzeRun).toHaveBeenCalledWith(1, {
+    analysis_locale: "en",
     repo_id: 5,
-    analysis_prompt: "Focus on FAQ retrieval.",
+    analysis_prompt: expect.stringMatching(/Write root_cause.*Focus on FAQ retrieval\./s),
     force: false,
   });
 });

@@ -5,7 +5,7 @@ from app.api.schemas_api import AnalyzeRunIn, RunIn, RunOut, RunStatusOut
 from app.db.models import EvalSet, EvalCaseRow, Run, RunCase, TargetConfigRow, RepoRow
 from app.schemas import RunReport, CaseResult, JudgeResult, DimensionScore
 from app.runner.queue import enqueue_run, enqueue_analyze
-from app.runner.cancel import finalize_cancel, try_cancel_rq_job
+from app.runner.cancel import finalize_cancel, is_rq_job_active, try_cancel_rq_job
 from app.report.export import to_html, to_markdown, to_json
 
 router = APIRouter()
@@ -56,13 +56,17 @@ def create_run(body: RunIn, session=Depends(get_session)):
         repo = session.get(RepoRow, body.repo_id)
         if repo is None or repo.clone_status != "ready":
             raise HTTPException(400, "repo not ready (clone must finish before it can be used)")
-    # The API key is configured server-side via env var; default to the
-    # configured name when the client doesn't (and shouldn't) send one.
+    # The API key and base URL are configured server-side; default to the
+    # configured values when the client doesn't (and shouldn't) send them.
     from app.runtime_config import get_runtime_config
+    runtime = get_runtime_config(session)
     if not body.judge.api_key_env:
-        body.judge.api_key_env = get_runtime_config(session).judge_api_key_env
+        body.judge.api_key_env = runtime.judge_api_key_env
+    if not body.judge.api_base and runtime.llm_api_base:
+        body.judge.api_base = runtime.llm_api_base
     body.judge.provider_model = _normalize_provider_model(body.judge.provider_model)
     provider, _, model = body.judge.provider_model.partition("/")
+    analysis_locale = body.analysis_locale or "en"
     run = Run(
         eval_set_id=body.eval_set_id, target_config_id=body.target_config_id, repo_id=body.repo_id,
         judge_provider=provider, judge_model=model or provider,
@@ -70,7 +74,8 @@ def create_run(body: RunIn, session=Depends(get_session)):
                       "pass_threshold": body.pass_threshold},
         judge_prompt_version=body.judge.prompt_version, status="pending",
         config_snapshot={"judge": body.judge.model_dump(),
-                         "analysis": {"model": body.analysis_model, "prompt": body.analysis_prompt}},
+                         "analysis": {"model": body.analysis_model, "prompt": body.analysis_prompt,
+                                      "locale": analysis_locale}},
         analyze_model=body.analysis_model,
         analysis_prompt=body.analysis_prompt,
         auto_analyze=body.auto_analyze,
@@ -229,6 +234,18 @@ def analyze(run_id: int, body: AnalyzeRunIn | None = None, session=Depends(get_s
         run.analyze_model = body.analysis_model
     if body.analysis_prompt is not None:
         run.analysis_prompt = body.analysis_prompt
+    from app.whitebox.locale import resolve_analysis_locale
+    snap = dict(run.config_snapshot or {})
+    analysis = dict(snap.get("analysis") or {})
+    if body.analysis_model is not None:
+        analysis["model"] = body.analysis_model
+    if body.analysis_prompt is not None:
+        analysis["prompt"] = body.analysis_prompt
+    if body.analysis_locale is not None:
+        analysis["locale"] = body.analysis_locale
+    snap["analysis"] = analysis
+    run.config_snapshot = snap
+    locale = resolve_analysis_locale(explicit=body.analysis_locale, config_snapshot=run.config_snapshot)
     if body.force:
         rows = session.query(RunCase).filter_by(run_id=run_id).all()
         for row in rows:
@@ -236,7 +253,7 @@ def analyze(run_id: int, body: AnalyzeRunIn | None = None, session=Depends(get_s
                 row.diagnosis = None
 
     run.analysis_status = "pending"; run.analysis_summary = {}; session.commit()
-    enqueue_analyze(run_id)
+    enqueue_analyze(run_id, locale)
     return {"run_id": run_id, "analysis_status": "pending"}
 
 
@@ -252,7 +269,10 @@ def cancel_run(run_id: int, session=Depends(get_session)):
         finalize_cancel(session, run)
     else:
         session.commit()
-    try_cancel_rq_job(run.rq_job_id)
+        try_cancel_rq_job(run.rq_job_id)
+        session.refresh(run)
+        if not is_rq_job_active(run.rq_job_id):
+            finalize_cancel(session, run)
     session.refresh(run)
     return RunOut(run_id=run.id, status=run.status)
 
@@ -289,16 +309,23 @@ def get_run_report(run_id: int, format: str = "json", session=Depends(get_sessio
     if run is None:
         raise HTTPException(404, "run not found")
     report = _rebuild_report(session, run)
+    case_rows = session.query(RunCase).filter_by(run_id=run_id).all()
+    case_diagnosis = {r.external_id: r.diagnosis for r in case_rows if r.diagnosis}
+    analysis_summary = run.analysis_summary or {}
     if format == "html":
-        case_rows = session.query(RunCase).filter_by(run_id=run_id).all()
-        case_diagnosis = {r.external_id: r.diagnosis for r in case_rows if r.diagnosis}
         return Response(
-            to_html(report, analysis_summary=run.analysis_summary, case_diagnosis=case_diagnosis),
+            to_html(report, analysis_summary=analysis_summary, case_diagnosis=case_diagnosis),
             media_type="text/html",
         )
     if format in ("md", "markdown"):
-        return Response(to_markdown(report), media_type="text/markdown")
-    return Response(to_json(report), media_type="application/json")
+        return Response(
+            to_markdown(report, analysis_summary=analysis_summary, case_diagnosis=case_diagnosis),
+            media_type="text/markdown; charset=utf-8",
+        )
+    return Response(
+        to_json(report, analysis_summary=analysis_summary, case_diagnosis=case_diagnosis),
+        media_type="application/json; charset=utf-8",
+    )
 
 
 @router.get("/runs/{run_a}/compare/{run_b}")

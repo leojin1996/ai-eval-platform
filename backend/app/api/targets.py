@@ -1,7 +1,7 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from app.api.deps import get_session
-from app.api.schemas_api import TargetOut, TargetUpdate
+from app.api.schemas_api import TargetDetailOut, TargetOut, TargetUpdate
 from app.schemas import TargetConfig
 from app.db.models import Run, TargetConfigRow
 
@@ -41,6 +41,23 @@ def _target_out(row: TargetConfigRow) -> TargetOut:
     )
 
 
+def _target_detail_out(row: TargetConfigRow) -> TargetDetailOut:
+    auth = row.auth or {}
+    return TargetDetailOut(
+        id=row.id,
+        name=row.name,
+        base_url=row.base_url,
+        endpoint_path=row.endpoint_path,
+        auth_type=auth.get("type", "none"),
+        auth_source=_auth_source(auth),
+        token_env=auth.get("token_env"),
+        token_masked=_mask_token(auth.get("token")),
+        method=row.method or "POST",
+        request_template=row.request_template or {},
+        response_extractor=row.response_extractor or {},
+    )
+
+
 @router.post("/targets")
 def create_target(cfg: TargetConfig, session=Depends(get_session)):
     row = TargetConfigRow(name=cfg.name, base_url=cfg.base_url, endpoint_path=cfg.endpoint_path,
@@ -56,6 +73,14 @@ def list_targets(session=Depends(get_session)):
         _target_out(r)
         for r in session.query(TargetConfigRow).order_by(TargetConfigRow.id.desc()).all()
     ]
+
+
+@router.get("/targets/{target_id}", response_model=TargetDetailOut)
+def get_target(target_id: int, session=Depends(get_session)):
+    row = session.get(TargetConfigRow, target_id)
+    if row is None:
+        raise HTTPException(404, "target not found")
+    return _target_detail_out(row)
 
 
 @router.patch("/targets/{target_id}", response_model=TargetOut)

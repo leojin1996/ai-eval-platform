@@ -53,6 +53,19 @@ def test_create_run_defaults_api_key_env_server_side(client, db_session):
     assert run.config_snapshot["judge"]["api_key_env"] == get_settings().judge_api_key_env
 
 
+def test_create_run_defaults_api_base_from_runtime(client, db_session, monkeypatch):
+    sid, tid = _seed_set_and_target(db_session)
+    monkeypatch.setenv("LLM_API_BASE", "https://proxy.example.com/v1")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    body = {"eval_set_id": sid, "target_config_id": tid,
+            "judge": {"provider_model": "openai/gpt-4o"}}
+    r = client.post("/api/runs", json=body)
+    assert r.status_code == 200
+    run = db_session.get(Run, r.json()["run_id"])
+    assert run.config_snapshot["judge"]["api_base"] == "https://proxy.example.com/v1"
+
+
 def test_create_run_normalizes_bare_judge_model(client, db_session):
     sid, tid = _seed_set_and_target(db_session)
     body = {"eval_set_id": sid, "target_config_id": tid,
@@ -334,7 +347,7 @@ def test_cancel_pending_run_marks_cancelled(client, db_session):
     assert updated.summary.get("error") == "Run cancelled by user"
 
 
-def test_cancel_running_run_sets_cancel_requested(client, db_session):
+def test_cancel_running_run_sets_cancel_requested(client, db_session, monkeypatch):
     sid, tid = _seed_set_and_target(db_session)
     run = Run(
         eval_set_id=sid, target_config_id=tid, status="running",
@@ -342,8 +355,10 @@ def test_cancel_running_run_sets_cancel_requested(client, db_session):
         judge_prompt_version="v1",
         config_snapshot={"judge": {"provider_model": "openai/gpt-4o"}},
         summary={"total": 10, "completed": 3},
+        rq_job_id="job-active",
     )
     db_session.add(run); db_session.commit()
+    monkeypatch.setattr("app.api.runs.is_rq_job_active", lambda _job_id: True)
 
     r = client.post(f"/api/runs/{run.id}/cancel")
     assert r.status_code == 200
@@ -351,6 +366,27 @@ def test_cancel_running_run_sets_cancel_requested(client, db_session):
     assert updated.cancel_requested is True
     assert updated.status == "running"
     assert updated.summary["completed"] == 3
+
+
+def test_cancel_running_run_without_active_worker_marks_cancelled(client, db_session, monkeypatch):
+    sid, tid = _seed_set_and_target(db_session)
+    run = Run(
+        eval_set_id=sid, target_config_id=tid, status="running",
+        judge_provider="openai", judge_model="gpt-4o", judge_params={},
+        judge_prompt_version="v1",
+        config_snapshot={"judge": {"provider_model": "openai/gpt-4o"}},
+        summary={"total": 10, "completed": 3},
+        rq_job_id="job-dead",
+    )
+    db_session.add(run); db_session.commit()
+    monkeypatch.setattr("app.api.runs.is_rq_job_active", lambda _job_id: False)
+
+    r = client.post(f"/api/runs/{run.id}/cancel")
+    assert r.status_code == 200
+    assert r.json()["status"] == "cancelled"
+    updated = db_session.get(Run, run.id)
+    assert updated.status == "cancelled"
+    assert updated.summary.get("error") == "Run cancelled by user"
 
 
 def test_cancel_done_run_is_rejected(client, db_session):

@@ -12,6 +12,7 @@ type FormState = {
   llm_api_base: string;
   run_job_timeout: string;
   analyze_job_timeout: string;
+  target_request_timeout: string;
   analyze_concurrency: string;
 };
 
@@ -24,6 +25,7 @@ function settingsToForm(s: AppSettings): FormState {
     llm_api_base: s.llm_api_base ?? "",
     run_job_timeout: String(s.run_job_timeout),
     analyze_job_timeout: String(s.analyze_job_timeout),
+    target_request_timeout: String(s.target_request_timeout),
     analyze_concurrency: String(s.analyze_concurrency),
   };
 }
@@ -38,6 +40,7 @@ function diffPayload(form: FormState, base: AppSettings): AppSettingsUpdate {
   if (form.llm_api_base !== baseForm.llm_api_base) out.llm_api_base = form.llm_api_base;
   if (form.run_job_timeout !== baseForm.run_job_timeout) out.run_job_timeout = Number(form.run_job_timeout);
   if (form.analyze_job_timeout !== baseForm.analyze_job_timeout) out.analyze_job_timeout = Number(form.analyze_job_timeout);
+  if (form.target_request_timeout !== baseForm.target_request_timeout) out.target_request_timeout = Number(form.target_request_timeout);
   if (form.analyze_concurrency !== baseForm.analyze_concurrency) out.analyze_concurrency = Number(form.analyze_concurrency);
   return out;
 }
@@ -219,6 +222,15 @@ export function SettingsPage() {
                           max={86400}
                           value={form.analyze_job_timeout}
                           onChange={(e) => update("analyze_job_timeout", e.target.value)}
+                        />
+                      </Field>
+                      <Field label={t("settings.targetTimeout")} hint={t("settings.targetTimeoutHint")}>
+                        <input
+                          type="number"
+                          min={30}
+                          max={86400}
+                          value={form.target_request_timeout}
+                          onChange={(e) => update("target_request_timeout", e.target.value)}
                         />
                       </Field>
                       <Field label={t("settings.analyzeConcurrency")} hint={t("settings.analyzeConcurrencyHint")}>

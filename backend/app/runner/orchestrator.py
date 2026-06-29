@@ -11,7 +11,15 @@ async def _eval_one(
     case, target, judge, sem, pass_threshold, token, call_fn, judge_fn, run_id=None,
     *, should_cancel=None,
 ) -> CaseResult:
-    async with sem:
+    while True:
+        if should_cancel and should_cancel():
+            return CaseResult(external_id=case.external_id, error="cancelled")
+        try:
+            await asyncio.wait_for(sem.acquire(), timeout=0.5)
+            break
+        except asyncio.TimeoutError:
+            continue
+    try:
         if should_cancel and should_cancel():
             return CaseResult(external_id=case.external_id, error="cancelled")
         result = CaseResult(external_id=case.external_id)
@@ -53,6 +61,8 @@ async def _eval_one(
         except Exception as e:  # isolate any per-case failure (build/call/extract/judge)
             result.error = f"{type(e).__name__}: {e}"
         return result
+    finally:
+        sem.release()
 
 
 def _summary(cases: list[CaseResult], *, total: int | None = None) -> dict:
@@ -177,9 +187,13 @@ def _persist(session, target, judge, repo_id, report, run_id=None, *, incrementa
 
 async def run_evaluation(cases, target, judge, *, session=None, run_id=None, repo_id=None,
                          concurrency=4, pass_threshold=3.5, target_token=None,
+                         target_timeout: float = 120.0,
                          call_fn=call_target, judge_fn=judge_case,
                          should_cancel=None,
                          eval_case_ids: dict[str, int] | None = None) -> RunReport:
+    async def _call(spec):
+        return await call_fn(spec, timeout=target_timeout)
+
     sem = asyncio.Semaphore(concurrency)
     total = len(cases)
     incremental = session is not None and run_id is not None
@@ -199,7 +213,7 @@ async def run_evaluation(cases, target, judge, *, session=None, run_id=None, rep
                                            eval_case_id=eval_case_id_map.get(case.external_id))
             return result
         result = await _eval_one(
-            case, target, judge, sem, pass_threshold, target_token, call_fn, judge_fn, run_id=run_id,
+            case, target, judge, sem, pass_threshold, target_token, _call, judge_fn, run_id=run_id,
             should_cancel=should_cancel,
         )
         if incremental:

@@ -25,7 +25,7 @@ def enqueue_clone(repo_id: int) -> str:
     return get_queue().enqueue(clone_repo_job, repo_id, job_timeout=7200).id
 
 
-def enqueue_analyze(run_id: int) -> str:
+def enqueue_analyze(run_id: int, locale: str | None = None) -> str:
     from app.whitebox.analysis_job import analyze_run_job
     timeout = get_runtime_config().analyze_job_timeout
-    return get_queue().enqueue(analyze_run_job, run_id, job_timeout=timeout).id
+    return get_queue().enqueue(analyze_run_job, run_id, locale, job_timeout=timeout).id

@@ -1,4 +1,4 @@
-import type { AuthStatus, EvalSet, CaseRow, Target, RunStatus, RunCaseRow, RunListItem, NewRun, Repo, LogSourceCfg, ManualEvalEntry, CompareResult, ModelCatalog, MonitoringResponse, AppSettings, AppSettingsUpdate, AnalyzeRunRequest, RunOut, UserAccount, UserCreate, UserUpdate } from "./types";
+import type { AuthStatus, EvalSet, CaseRow, Target, TargetDetail, RunStatus, RunCaseRow, RunListItem, NewRun, Repo, LogSourceCfg, ManualEvalEntry, CompareResult, ModelCatalog, MonitoringResponse, AppSettings, AppSettingsUpdate, AnalyzeRunRequest, RunOut, UserAccount, UserCreate, UserUpdate } from "./types";
 
 const BASE = "/api";
 export const AUTH_INVALID_EVENT = "ai-eval-auth-invalid";
@@ -30,6 +30,18 @@ function patchJSON<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body) }).then(unwrap<T>);
 }
 
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 export const api = {
   me: () => authFetch(`${BASE}/auth/me`).then(unwrap<AuthStatus>),
   login: (username: string, password: string) =>
@@ -49,6 +61,7 @@ export const api = {
   deleteEvalSet: (id: number) => authFetch(`${BASE}/eval-sets/${id}`, { method: "DELETE" }).then(unwrap<{ok: boolean}>),
   listCases: (id: number) => authFetch(`${BASE}/eval-sets/${id}/cases`).then(unwrap<CaseRow[]>),
   listTargets: () => authFetch(`${BASE}/targets`).then(unwrap<Target[]>),
+  getTarget: (id: number) => authFetch(`${BASE}/targets/${id}`).then(unwrap<TargetDetail>),
   createTarget: (cfg: Record<string, unknown>) => postJSON<{ id: number }>("/targets", cfg),
   updateTarget: (id: number, cfg: Record<string, unknown>) => patchJSON<{ id: number }>(`/targets/${id}`, cfg),
   deleteTarget: (id: number) => authFetch(`${BASE}/targets/${id}`, { method: "DELETE" }).then(unwrap<{ ok: boolean }>),
@@ -62,7 +75,13 @@ export const api = {
   getReportBlob: async (id: number, format: "html" | "md" | "json") => {
     const response = await authFetch(`${BASE}/runs/${id}/report?format=${format}`);
     if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-    return response.blob();
+    const text = await response.text();
+    const types: Record<typeof format, string> = {
+      html: "text/html;charset=utf-8",
+      md: "text/markdown;charset=utf-8",
+      json: "application/json;charset=utf-8",
+    };
+    return new Blob([text], { type: types[format] });
   },
   listRepos: () => authFetch(`${BASE}/repos`).then(unwrap<Repo[]>),
   createRepo: (body: { name?: string; source_type?: "git" | "local"; git_url?: string; branch?: string;

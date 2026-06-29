@@ -118,14 +118,18 @@ describe("api", () => {
   });
 
   it("fetches report blobs with same-origin credentials", async () => {
-    const blob = new Blob(["{}"], { type: "application/json" });
-    const f = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => blob, text: async () => "" });
+    const f = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => "# 报告\n本月店铺售出数量",
+    });
     vi.stubGlobal("fetch", f);
 
-    await expect(api.getReportBlob(3, "json")).resolves.toBe(blob);
+    const blob = await api.getReportBlob(3, "md");
 
     const [url, init] = f.mock.calls[0];
-    expect(url).toBe("/api/runs/3/report?format=json");
+    expect(url).toBe("/api/runs/3/report?format=md");
     expect(init.credentials).toBe("same-origin");
+    expect(blob.type).toBe("text/markdown;charset=utf-8");
   });
 });

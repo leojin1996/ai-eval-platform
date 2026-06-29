@@ -28,6 +28,7 @@ ALLOWED_KEYS: tuple[str, ...] = (
     "llm_api_base",
     "run_job_timeout",
     "analyze_job_timeout",
+    "target_request_timeout",
     "analyze_concurrency",
 )
 
@@ -41,6 +42,7 @@ class RuntimeConfig:
     llm_api_base: str | None
     run_job_timeout: int
     analyze_job_timeout: int
+    target_request_timeout: int
     analyze_concurrency: int
 
 
@@ -96,6 +98,7 @@ def get_runtime_config(session=None) -> RuntimeConfig:
         "llm_api_base": settings.llm_api_base,
         "run_job_timeout": settings.run_job_timeout,
         "analyze_job_timeout": settings.analyze_job_timeout,
+        "target_request_timeout": settings.target_request_timeout,
         "analyze_concurrency": settings.analyze_concurrency,
     }
 
@@ -119,6 +122,7 @@ def get_runtime_config(session=None) -> RuntimeConfig:
         llm_api_base=(merged["llm_api_base"] or None) if merged.get("llm_api_base") is not None else None,
         run_job_timeout=int(merged["run_job_timeout"]),
         analyze_job_timeout=int(merged["analyze_job_timeout"]),
+        target_request_timeout=int(merged["target_request_timeout"]),
         analyze_concurrency=max(1, int(merged["analyze_concurrency"])),
     )
 

@@ -14,6 +14,7 @@ const baseSettings: AppSettings = {
   llm_api_base: null,
   run_job_timeout: 3600,
   analyze_job_timeout: 3600,
+  target_request_timeout: 120,
   analyze_concurrency: 4,
   system: {
     database_url: "sqlite:////data/ai_eval.db",

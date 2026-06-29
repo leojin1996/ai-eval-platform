@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "../api";
 import { TargetsPage } from "./TargetsPage";
@@ -9,8 +9,23 @@ const mockTargets = [
   { id: 2, name: "my-app-staging", base_url: "https://staging.example.com", endpoint_path: "/api/v1/chat", auth_type: "bearer", auth_source: "direct", token_env: null, token_masked: "eyJhbG...7d8a" },
 ];
 
+const mockTargetDetail = {
+  id: 1,
+  name: "my-app-prod",
+  base_url: "https://api.example.com",
+  endpoint_path: "/api/v1/chat",
+  auth_type: "bearer",
+  auth_source: "env",
+  token_env: "TARGET_BEARER_TOKEN",
+  token_masked: null,
+  method: "POST",
+  request_template: { message: "{{turns[-1].content}}", region: "{{metadata.region}}" },
+  response_extractor: { answer: "$.answer", extra: { should_escalate: "$.should_escalate" } },
+};
+
 beforeEach(() => {
   vi.spyOn(api, "listTargets").mockResolvedValue(mockTargets as any);
+  vi.spyOn(api, "getTarget").mockResolvedValue(mockTargetDetail as any);
   vi.spyOn(api, "createTarget").mockResolvedValue({ id: 3 });
   vi.spyOn(api, "updateTarget").mockResolvedValue({ id: 1 });
   vi.spyOn(api, "deleteTarget").mockResolvedValue({ ok: true });
@@ -36,6 +51,42 @@ it("submits createTarget with a direct bearer token", async () => {
   expect(arg.auth.token).toBe("MY_TOKEN");
   expect(arg.auth.token_env).toBeNull();
   expect(arg.request_template.message).toContain("turns[-1].content");
+  expect(arg.response_extractor.answer).toBe("$.answer");
+});
+
+it("applies AnChenChat preset before save", async () => {
+  const { container } = render(<TargetsPage />);
+
+  await userEvent.selectOptions(screen.getByLabelText("Template preset"), "anchenchat-complete");
+  await userEvent.type(container.querySelector('input[placeholder="e.g. my-app-prod"]') as HTMLInputElement, "anchen-local");
+  await userEvent.click(screen.getByRole("button", { name: /save target/i }));
+
+  const arg = (api.createTarget as any).mock.calls[0][0];
+  expect(arg.endpoint_path).toBe("/chat/complete");
+  expect(arg.request_template.device_id).toBe("eval-engine");
+  expect(arg.response_extractor.answer).toBe("$.text");
+});
+
+it("imports target JSON into the form", async () => {
+  render(<TargetsPage />);
+
+  const importJson = JSON.stringify({
+    name: "imported-target",
+    base_url: "http://host.docker.internal:8011",
+    endpoint_path: "/chat/complete",
+    auth: { type: "none" },
+    request_template: {
+      device_id: "eval-engine",
+      assistant_id: "sales",
+      messages: [{ role: "user", content: "{{turns[-1].content}}" }],
+    },
+    response_extractor: { answer: "$.text" },
+  });
+  fireEvent.change(screen.getByPlaceholderText("Paste target JSON here…"), { target: { value: importJson } });
+  await userEvent.click(screen.getByRole("button", { name: /apply import/i }));
+
+  expect(screen.getByDisplayValue("imported-target")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("/chat/complete")).toBeInTheDocument();
 });
 
 it("renders configured targets from listTargets (name + url)", async () => {
@@ -59,11 +110,11 @@ it("refreshes the list after a successful create (listTargets called twice)", as
 
   await userEvent.type(nameInput, "new-target");
   await userEvent.type(urlInput, "http://localhost:9000");
+  await userEvent.selectOptions(screen.getByLabelText("Auth mode"), "none");
 
   await userEvent.click(screen.getByRole("button", { name: /save target/i }));
   await screen.findByText(/created target/i);
 
-  // initial load + refresh after create
   expect(api.listTargets).toHaveBeenCalledTimes(2);
 });
 
@@ -72,7 +123,8 @@ it("edits a target and submits a replacement direct token", async () => {
   const editButtons = await screen.findAllByRole("button", { name: /edit target/i });
   await userEvent.click(editButtons[0]);
 
-  expect(screen.getByText(/editing my-app-prod/i)).toBeInTheDocument();
+  expect(await screen.findByText(/editing my-app-prod/i)).toBeInTheDocument();
+  expect(api.getTarget).toHaveBeenCalledWith(1);
   await userEvent.clear(screen.getByLabelText("Name"));
   await userEvent.type(screen.getByLabelText("Name"), "my-app-prod-updated");
   await userEvent.selectOptions(screen.getByLabelText("Auth mode"), "direct");
@@ -84,6 +136,7 @@ it("edits a target and submits a replacement direct token", async () => {
   expect(arg.name).toBe("my-app-prod-updated");
   expect(arg.auth.token).toBe("NEW_DIRECT_TOKEN");
   expect(arg.auth.token_env).toBeNull();
+  expect(arg.request_template.message).toContain("turns[-1].content");
 });
 
 it("deletes a target after confirmation", async () => {

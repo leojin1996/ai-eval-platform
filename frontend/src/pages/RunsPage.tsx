@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import type { Repo, RunListItem } from "../types";
 import { Button, Field, MetricCard, Modal, PageTopbar, PassRateBar, Select, StatusPill } from "../components/ui";
+import { mergeAnalysisInstructions } from "../judgeDimensions";
 import { useI18n } from "../i18n";
 import type { TransKey } from "../i18n";
 
@@ -179,7 +180,7 @@ function downloadTextFile(filename: string, text: string) {
 }
 
 export function RunsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [showFilters, setShowFilters] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
@@ -273,11 +274,10 @@ export function RunsPage() {
     setAnalyzeSubmitting(true);
     try {
       await api.analyzeRun(analyzeRunTarget.id, {
+        analysis_locale: lang,
         ...(analyzeForm.repo_id ? { repo_id: Number(analyzeForm.repo_id) } : {}),
         ...(analyzeForm.analysis_model ? { analysis_model: analyzeForm.analysis_model } : {}),
-        ...(analyzeForm.analysis_prompt.trim()
-          ? { analysis_prompt: analyzeForm.analysis_prompt.trim() }
-          : {}),
+        analysis_prompt: mergeAnalysisInstructions(lang, analyzeForm.analysis_prompt),
         force: analyzeForm.force,
       });
       setActionOk(true);

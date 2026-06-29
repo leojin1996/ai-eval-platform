@@ -11,10 +11,12 @@ SessionLocal = make_session_factory(_engine)
 def init_db() -> None:
     create_all(_engine)
     from app.auth.service import bootstrap_admin
+    from app.runner.cancel import reconcile_stale_runs
 
     session = SessionLocal()
     try:
         bootstrap_admin(session)
+        reconcile_stale_runs(session)
     finally:
         session.close()
 

@@ -5,6 +5,11 @@ export interface CaseRow { external_id: string; question: string; golden_answer?
 export interface Target { id: number; name: string; base_url: string; endpoint_path: string;
   auth_type?: "bearer" | "header" | "none"; auth_source?: "direct" | "env" | "none";
   token_env?: string | null; token_masked?: string | null }
+export interface TargetDetail extends Target {
+  method?: "POST" | "GET";
+  request_template?: Record<string, unknown>;
+  response_extractor?: Record<string, unknown>;
+}
 export interface JudgeConfig { provider_model: string; temperature?: number; api_key_env?: string | null;
   api_base?: string | null; prompt_version?: string; instructions?: string | null }
 export interface ModelCatalog { default_judge_model: string; default_analysis_model: string; models: string[] }
@@ -54,11 +59,12 @@ export interface Repo { id: number; name?: string | null; source_type?: "git" | 
   clone_status: string; commit_sha?: string | null; clone_error?: string | null; log_source?: LogSourceCfg | null }
 export interface NewRun { eval_set_id: number; target_config_id: number; judge: JudgeConfig;
   repo_id?: number | null; concurrency?: number; pass_threshold?: number; auto_analyze?: boolean;
-  analysis_model?: string | null; analysis_prompt?: string | null }
+  analysis_model?: string | null; analysis_prompt?: string | null; analysis_locale?: "en" | "zh" }
 export interface AnalyzeRunRequest {
   repo_id?: number | null;
   analysis_model?: string | null;
   analysis_prompt?: string | null;
+  analysis_locale?: "en" | "zh";
   force?: boolean;
 }
 
@@ -145,6 +151,7 @@ export interface AppSettings {
   llm_api_base: string | null;
   run_job_timeout: number;
   analyze_job_timeout: number;
+  target_request_timeout: number;
   analyze_concurrency: number;
   system: SystemInfo;
 }

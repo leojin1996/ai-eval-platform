@@ -89,13 +89,14 @@ it("shows target, dataset, and repo metadata returned by the API", async () => {
   expect(screen.getByText("eval-agent-core@main")).toBeInTheDocument();
 });
 
-it("opens reports through the authenticated api client", async () => {
+it("downloads reports through the authenticated api client", async () => {
   const blob = new Blob(["report"], { type: "application/json" });
   const getReportBlob = vi.spyOn(api, "getReportBlob").mockResolvedValue(blob);
-  const popup = { location: { href: "" }, close: vi.fn() };
-  vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:report") });
-  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  const createObjectURL = vi.fn(() => "blob:report");
+  const revokeObjectURL = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
   renderPage();
 
@@ -103,7 +104,8 @@ it("opens reports through the authenticated api client", async () => {
   await userEvent.click(screen.getByRole("button", { name: "JSON" }));
 
   expect(getReportBlob).toHaveBeenCalledWith(9, "json");
-  expect(popup.location.href).toBe("blob:report");
+  expect(createObjectURL).toHaveBeenCalledWith(blob);
+  expect(anchorClick).toHaveBeenCalled();
 });
 
 function renderPage() {
@@ -296,8 +298,9 @@ it("opens an Analyze Run dialog and late-binds a ready repo", async () => {
   await userEvent.click(screen.getByRole("button", { name: /start analysis/i }));
 
   expect(api.analyzeRun).toHaveBeenCalledWith(9, {
+    analysis_locale: "en",
     repo_id: 1,
-    analysis_prompt: "Focus on FAQ retrieval.",
+    analysis_prompt: expect.stringMatching(/Write root_cause.*Focus on FAQ retrieval\./s),
     force: false,
   });
 });

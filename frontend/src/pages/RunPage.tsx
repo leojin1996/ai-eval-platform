@@ -10,10 +10,11 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { api } from "../api";
+import { api, downloadBlob } from "../api";
 import type { Repo, RunStatus, RunCaseRow } from "../types";
 import { MetricCard, StatusPill, Card, Button, Badge, Modal, Field, Select } from "../components/ui";
 import { useI18n } from "../i18n";
+import { dimensionLabel, mergeAnalysisInstructions } from "../judgeDimensions";
 
 const EVAL_TERMINAL = new Set(["done", "failed", "cancelled"]);
 const ANALYSIS_ACTIVE = new Set(["pending", "running"]);
@@ -112,7 +113,7 @@ function FixItem({ fix }: { fix: Record<string, unknown> }) {
 }
 
 export function RunPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { id } = useParams();
   const navigate = useNavigate();
   const runId = Number(id);
@@ -191,22 +192,14 @@ export function RunPage() {
     }
   }, [run, runId]);
 
-  async function openReport(format: "html" | "md" | "json") {
+  async function downloadReport(format: "html" | "md" | "json") {
     if (!run) return;
     setReportError("");
-    const popup = window.open("", "_blank");
-    if (!popup) {
-      setReportError(t("run.reportPopupBlocked"));
-      return;
-    }
-    popup.opener = null;
     try {
       const blob = await api.getReportBlob(run.id, format);
-      const url = URL.createObjectURL(blob);
-      popup.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      const ext = format === "md" ? "md" : format;
+      downloadBlob(blob, `eval-report-${run.id}.${ext}`);
     } catch (e) {
-      popup.close();
       setReportError(e instanceof Error ? e.message : t("run.reportFailed"));
     }
   }
@@ -239,11 +232,10 @@ export function RunPage() {
     setAnalyzeError("");
     try {
       await api.analyzeRun(runId, {
+        analysis_locale: lang,
         ...(analyzeForm.repo_id ? { repo_id: Number(analyzeForm.repo_id) } : {}),
         ...(analyzeForm.analysis_model ? { analysis_model: analyzeForm.analysis_model } : {}),
-        ...(analyzeForm.analysis_prompt.trim()
-          ? { analysis_prompt: analyzeForm.analysis_prompt.trim() }
-          : {}),
+        analysis_prompt: mergeAnalysisInstructions(lang, analyzeForm.analysis_prompt),
         force: analyzeForm.force,
       });
       setAnalyzeOpen(false);
@@ -304,7 +296,7 @@ export function RunPage() {
 
   const s = run.summary || {};
   const dimData = Object.entries(s.dimension_avg || {}).map(
-    ([dimension, avg]) => ({ dimension, avg })
+    ([dimension, avg]) => ({ dimension, label: dimensionLabel(dimension, t), avg })
   );
 
   const passRatePct =
@@ -545,7 +537,7 @@ export function RunPage() {
             <ResponsiveContainer>
               <BarChart data={dimData}>
                 <XAxis
-                  dataKey="dimension"
+                  dataKey="label"
                   tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                 />
                 <YAxis
@@ -902,7 +894,7 @@ export function RunPage() {
                                       color: "var(--text-muted)",
                                     }}
                                   >
-                                    {dim.dimension}
+                                    {dimensionLabel(dim.dimension, t)}
                                   </span>
                                   <span
                                     style={{
@@ -1159,7 +1151,7 @@ export function RunPage() {
             <button
               key={fmt}
               type="button"
-              onClick={() => openReport(fmt)}
+              onClick={() => downloadReport(fmt)}
               style={{
                 display: "inline-flex",
                 alignItems: "center",

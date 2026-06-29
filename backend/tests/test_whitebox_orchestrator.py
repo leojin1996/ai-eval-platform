@@ -199,6 +199,45 @@ def test_analyze_run_passes_saved_analysis_prompt_to_diagnosis(db_session):
     assert captured["analysis_prompt"] == "Prioritize authentication failures and cite the relevant log lines."
 
 
+def test_analyze_run_passes_runtime_api_base_to_llm(db_session, monkeypatch):
+    rid = _seed(db_session)
+    monkeypatch.setenv("LLM_API_BASE", "https://proxy.example.com/v1")
+    from app.config import get_settings
+    get_settings.cache_clear()
+
+    captured = {}
+
+    def fake_diag(ev, rt, lr, cfg, **k):
+        captured["api_base"] = cfg.api_base
+        return Diagnosis(root_cause="rc", evidence=[Evidence(kind="code", ref="f:1")],
+                         suggested_fix="fix", confidence=0.8)
+
+    analyze_run(db_session, rid, diagnose_fn=fake_diag,
+                summarize_fn=lambda evs, cfg: {"summary": "s", "fixes": []})
+
+    assert captured["api_base"] == "https://proxy.example.com/v1"
+    get_settings.cache_clear()
+
+
+def test_analyze_run_passes_locale_to_diagnose(db_session):
+    rid = _seed(db_session)
+    run = db_session.get(Run, rid)
+    run.config_snapshot = {"judge": {"provider_model": "openai/gpt-4o"}, "analysis": {"locale": "zh"}}
+    db_session.commit()
+
+    captured = {}
+
+    def fake_diag(ev, rt, lr, cfg, **k):
+        captured["locale"] = k.get("locale")
+        return Diagnosis(root_cause="rc", evidence=[Evidence(kind="code", ref="f:1")],
+                         suggested_fix="fix", confidence=0.8)
+
+    analyze_run(db_session, rid, diagnose_fn=fake_diag,
+                summarize_fn=lambda evs, cfg: {"summary": "s", "fixes": []})
+
+    assert captured["locale"] == "zh"
+
+
 def test_analyze_run_runs_failing_cases_in_parallel(db_session):
     """With analyze_concurrency=N and N failing cases, all N diagnose_fn calls
     must overlap. A threading.Barrier with parties=N is the cleanest assertion:

@@ -24,6 +24,7 @@ def test_get_settings_returns_env_defaults_initially(client, monkeypatch):
     assert body["llm_api_base"] == s.llm_api_base
     assert body["run_job_timeout"] == s.run_job_timeout
     assert body["analyze_job_timeout"] == s.analyze_job_timeout
+    assert body["target_request_timeout"] == s.target_request_timeout
 
     sysinfo = body["system"]
     assert sysinfo["database_url"] == s.database_url
@@ -129,7 +130,7 @@ def test_enqueue_run_uses_runtime_timeout(monkeypatch):
     sample = RuntimeConfig(
         judge_llm_model="x", analyze_llm_model="y", pass_threshold=3.5,
         judge_api_key_env="OPENAI_API_KEY", llm_api_base=None,
-        run_job_timeout=7200, analyze_job_timeout=900,
+        run_job_timeout=7200, analyze_job_timeout=900, target_request_timeout=120,
         analyze_concurrency=4,
     )
     monkeypatch.setattr(queue_mod, "get_runtime_config", lambda *a, **k: sample)
@@ -154,5 +155,5 @@ def test_enqueue_run_uses_runtime_timeout(monkeypatch):
 
     captured.clear()
     queue_mod.enqueue_analyze(456)
-    assert captured["args"] == (456,)
+    assert captured["args"] == (456, None)
     assert captured["kwargs"]["job_timeout"] == 900

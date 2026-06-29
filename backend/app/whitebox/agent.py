@@ -3,7 +3,7 @@ import json
 from app.schemas import CaseEvidence, Diagnosis, Evidence, JudgeConfig
 from app.judge.llm_client import complete_with_tools
 from app.whitebox.tools import openai_tool_specs
-from app.whitebox.prompts import build_system, build_user
+from app.whitebox.prompts import build_system, build_user, force_final_message
 
 def _parse(text: str) -> dict:
     text = text.strip()
@@ -27,12 +27,16 @@ def _build_custom_instruction(analysis_prompt: str) -> str:
 
 def diagnose_case(evidence: CaseEvidence, repo_tools, log_reader, config: JudgeConfig, *,
                   analysis_prompt: str | None = None,
+                  locale: str = "en",
                   complete_fn=complete_with_tools, max_steps: int = 12) -> Diagnosis:
+    from app.whitebox.locale import normalize_analysis_locale
+
+    lang = normalize_analysis_locale(locale)
     ctx = {}
     if evidence.response_raw:
         ctx = {"request_id": evidence.response_raw.get("request_id", ""),
                "session_id": evidence.response_raw.get("session_id", "")}
-    messages = [{"role": "system", "content": build_system()}]
+    messages = [{"role": "system", "content": build_system(lang)}]
     if analysis_prompt and analysis_prompt.strip():
         messages.append({"role": "user", "content": _build_custom_instruction(analysis_prompt.strip())})
     messages.append({"role": "user", "content": build_user(evidence)})
@@ -43,8 +47,7 @@ def diagnose_case(evidence: CaseEvidence, repo_tools, log_reader, config: JudgeC
         # diagnosis (some models, e.g. GPT-5.x, otherwise keep calling tools forever).
         force_final = step == max_steps - 1
         if force_final:
-            messages.append({"role": "user", "content": "You have gathered enough context. "
-                             "Respond NOW with ONLY the JSON diagnosis object — do not call any more tools."})
+            messages.append({"role": "user", "content": force_final_message(lang)})
         res = complete_fn(config, messages, tools, tool_choice="none" if force_final else "auto")
         if not force_final and res["tool_calls"]:
             messages.append({"role": "assistant", "content": res.get("content"), "tool_calls":

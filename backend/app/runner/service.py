@@ -25,7 +25,14 @@ def load_run_inputs(session, run_id: int):
     target = TargetConfig(name=tc.name, base_url=tc.base_url, endpoint_path=tc.endpoint_path,
                           method=tc.method, auth=AuthConfig(**(tc.auth or {})),
                           request_template=tc.request_template, response_extractor=tc.response_extractor)
-    judge = JudgeConfig(**run.config_snapshot["judge"])
+    judge_data = dict(run.config_snapshot["judge"])
+    from app.runtime_config import get_runtime_config
+    runtime = get_runtime_config(session)
+    if not judge_data.get("api_key_env"):
+        judge_data["api_key_env"] = runtime.judge_api_key_env
+    if not judge_data.get("api_base") and runtime.llm_api_base:
+        judge_data["api_base"] = runtime.llm_api_base
+    judge = JudgeConfig(**judge_data)
     return cases, target, judge, run.repo_id, eval_case_ids
 
 
@@ -50,10 +57,13 @@ def execute_run(run_id: int, *, session_factory=None, call_fn=None, judge_fn=Non
         cases, target, judge, repo_id, eval_case_ids = load_run_inputs(session, run_id)
         token = target.auth.token or (os.environ.get(target.auth.token_env) if target.auth.token_env else None)
         params = run.judge_params or {}
+        from app.runtime_config import get_runtime_config
+        runtime = get_runtime_config(session)
         asyncio.run(run_evaluation(
             cases, target, judge, session=session, run_id=run_id, repo_id=repo_id,
             target_token=token, concurrency=int(params.get("concurrency", 4)),
             pass_threshold=float(params.get("pass_threshold", 3.5)),
+            target_timeout=float(runtime.target_request_timeout),
             call_fn=call_fn or call_target, judge_fn=judge_fn or judge_case,
             should_cancel=lambda: is_cancel_requested(session, run_id),
             eval_case_ids=eval_case_ids,
@@ -64,7 +74,9 @@ def execute_run(run_id: int, *, session_factory=None, call_fn=None, judge_fn=Non
             return run_id
         if run and run.repo_id and run.auto_analyze:
             from app.runner.queue import enqueue_analyze
-            enqueue_analyze(run_id)
+            from app.whitebox.locale import resolve_analysis_locale
+            locale = resolve_analysis_locale(config_snapshot=run.config_snapshot)
+            enqueue_analyze(run_id, locale)
         return run_id
     except RunCancelled:
         return run_id

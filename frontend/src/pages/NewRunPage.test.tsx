@@ -58,9 +58,12 @@ it("defaults models from the server and lets the user pick from the dropdowns", 
   expect(body.judge.provider_model).toBe("deepseek/deepseek-chat");
   // API key env var is no longer sent from the client; it's resolved server-side.
   expect(body.judge.api_key_env).toBeUndefined();
-  expect(body.judge.instructions).toBe("Penalize invented policies.");
+  expect(body.judge.instructions).toContain("Penalize invented policies.");
+  expect(body.judge.instructions).toMatch(/Write all rationale and overall_rationale in English/i);
   expect(body.analysis_model).toBe("openai/gpt-4.1");
-  expect(body.analysis_prompt).toBe("Focus on timeout root causes.");
+  expect(body.analysis_prompt).toContain("Focus on timeout root causes.");
+  expect(body.analysis_locale).toBe("en");
+  expect(body.analysis_prompt).toMatch(/Write root_cause/i);
   expect(navigate).toHaveBeenCalledWith("/runs/9");
 });
 

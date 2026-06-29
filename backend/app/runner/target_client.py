@@ -4,10 +4,10 @@ import httpx
 from app.schemas import RequestSpec, HttpResult
 
 
-async def call_target(spec: RequestSpec, timeout: float = 30.0,
+async def call_target(spec: RequestSpec, timeout: float = 120.0,
                       client: httpx.AsyncClient | None = None) -> HttpResult:
     own = client is None
-    client = client or httpx.AsyncClient(timeout=timeout)
+    client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0))
     start = time.monotonic()
     try:
         resp = await client.request(spec.method, spec.url, json=spec.json_body, headers=spec.headers)
